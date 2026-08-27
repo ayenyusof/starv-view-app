@@ -79,12 +79,12 @@ fun SettingsScreen() {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "StarV Companion",
+                    "StarV View Control",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "rev. 6",
+                    "v1.0",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

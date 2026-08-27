@@ -13,12 +13,18 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.create("release") {
+                storeFile = rootProject.file("release.keystore")
+                storePassword = "starvviewcontrol"
+                keyAlias = "starv"
+                keyPassword = "starvviewcontrol"
+            }
         }
     }
     compileOptions {
@@ -30,6 +36,10 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    lint {
+        // lintVital не работает на JDK 25 из Android Studio
+        checkReleaseBuilds = false
     }
 }
 

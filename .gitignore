@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin
+.kotlin/
+
+# Локальная конфигурация (пути к SDK и т.п.)
+local.properties
+
+# Подписи
+*.jks
+*.keystore
+
+# Служебное
+.DS_Store
+*.log

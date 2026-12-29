@@ -8,7 +8,7 @@ import kotlin.math.*
 data class ImuPose(val count: Int, val ready: Boolean, val ax: Double, val ay: Double, val az: Double,
     val gx: Double, val gy: Double, val gz: Double,
     val yaw: Double, val pitch: Double, val roll: Double,
-    val qw: Double = 1.0, val qx: Double = 0.0, val qy: Double = 0.0, val qz: Double = 0.0)
+    val qw: Double = 1.0, val qx: Double = 0.0, val qy: Double = 0.0, val qz: Double = 0.0, val deviceHz: Double = 0.0, val gaps: Int = 0, val rejected: Int = 0, val headingChange: Double = 0.0)
 
 private data class Vec(val x: Double, val y: Double, val z: Double) {
     operator fun plus(o: Vec) = Vec(x+o.x,y+o.y,z+o.z)
@@ -46,6 +46,9 @@ class ImuTracker {
     private var q=Quat(1.0,0.0,0.0,0.0)
     private var ready=false
     private var latest: ImuPose?=null
+    private var warmup=0
+    private var stationarySamples=0
+    private var maximumHeading=0.0
 
     fun accept(data: ByteArray): ImuPose? {
         // 42/03 02: sample capture indicates six little-endian float32 values.
@@ -69,7 +72,8 @@ class ImuTracker {
         lastSeq=seq; lastTime=time; count++
         if(firstTime<0) firstTime=time
         if(!ready){
-            if(g.norm()<0.15 && a.norm() in 7.0..12.0) {
+            if(time-firstTime<1000000L) { warmup++ }
+            else if(g.norm()<0.15 && a.norm() in 7.0..12.0) {
                 biasSum=biasSum+g; gravitySum=gravitySum+a; calCount++
             } else {
                 biasSum=Vec(0.0,0.0,0.0); gravitySum=biasSum; calCount=0
@@ -97,7 +101,14 @@ class ImuTracker {
         val roll=atan2(2*(q.w*q.x+q.y*q.z),1-2*(q.x*q.x+q.y*q.y))*180/PI
         val pitch=asin((2*(q.w*q.y-q.z*q.x)).coerceIn(-1.0,1.0))*180/PI
         val yaw=atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))*180/PI
-        return ImuPose(count,ready,a.x,a.y,a.z,g.x,g.y,g.z,yaw,pitch,roll,q.w,q.x,q.y,q.z).also{latest=it}
+        val rate=if(time>firstTime)(count-1)*1000000.0/(time-firstTime) else 0.0
+        val twist=2*atan2(q.x*gravity.x+q.y*gravity.y+q.z*gravity.z,q.w)*180/PI
+        val heading=((twist+540)%360)-180
+        if(ready){
+            if((g-bias).norm()<0.04 && a.norm() in 8.8..10.8)stationarySamples++
+            maximumHeading=max(maximumHeading,abs(heading))
+        }
+        return ImuPose(count,ready,a.x,a.y,a.z,g.x,g.y,g.z,yaw,pitch,roll,q.w,q.x,q.y,q.z,rate,gaps,rejected,heading).also{latest=it}
     }
 
     fun summary(): String {
@@ -105,6 +116,6 @@ class ImuTracker {
         val rate=if(lastTime>firstTime) (count-1)*1000000.0/(lastTime-firstTime) else 0.0
         return String.format(Locale.US,
             "Decoded=%d rejected=%d sequenceGaps=%d deviceRate=%.1f Hz calibrated=%s\nLast accel=(%.3f, %.3f, %.3f) gyro=(%.3f, %.3f, %.3f)\nRelative sensor-axis yaw=%.2f pitch=%.2f roll=%.2f (degrees, provisional)",
-            count,rejected,gaps,rate,ready,p.ax,p.ay,p.az,p.gx,p.gy,p.gz,p.yaw,p.pitch,p.roll)
+            count,rejected,gaps,rate,ready,p.ax,p.ay,p.az,p.gx,p.gy,p.gz,p.yaw,p.pitch,p.roll)+String.format(Locale.US,"\nWarm-up samples=%d; low-motion samples=%d; relative heading change=%.3f deg; max absolute heading change=%.3f deg (drift only if stationary)",warmup,stationarySamples,p.headingChange,maximumHeading)
     }
 }

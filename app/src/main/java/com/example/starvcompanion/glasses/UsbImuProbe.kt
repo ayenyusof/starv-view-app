@@ -28,7 +28,7 @@ object UsbImuProbe {
         val devices = manager.deviceList.values.sortedBy { it.deviceId }
         val targets = mutableListOf<UsbProbeTarget>()
         val report = buildString {
-            appendLine("StarV USB diagnostics v1.5 experimental")
+            appendLine("StarV USB diagnostics v1.5.1 experimental")
             appendLine("USB devices: ${devices.size}")
             for (d in devices) {
                 appendLine("VID=${hex(d.vendorId)} PID=${hex(d.productId)} class=${d.deviceClass} StarV=${matches(d)} permission=${manager.hasPermission(d)}")
@@ -277,7 +277,7 @@ object UsbImuProbe {
     suspend fun activeStream(manager: UsbManager, device: UsbDevice, durationMs: Long = 5000L, shouldStop: () -> Boolean = { false }, onPose: ((ImuPose) -> Unit)? = null): String {
         // Only the verified hardware variant; do not apply these packets to another VID/PID.
         if (device.vendorId != 0x2A45 || device.productId != 0x2050) return "Active test not supported for this VID/PID."
-        val window = durationMs.coerceIn(5000L, 60000L)
+        val window = durationMs.coerceIn(5000L, 900000L)
         val report = StringBuilder("Active IMU test: ${window / 1000} seconds; frequency unchanged.\n")
         val tracker = ImuTracker()
         var lastPoseUpdate = -100L
@@ -405,8 +405,13 @@ object UsbImuProbe {
                 while (!shouldStop() && pending.isNotEmpty() && SystemClock.elapsedRealtime() - start < window) {
                     currentCoroutineContext().ensureActive()
                     val done = try {
-                        conn.requestWait((window - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(1))
-                    } catch (_: TimeoutException) { break }
+                        conn.requestWait((window - (SystemClock.elapsedRealtime() - start)).coerceIn(1L,250L))
+                    } catch (_: TimeoutException) {
+                        if (SystemClock.elapsedRealtime() - start > 2000L && lastPoseUpdate < SystemClock.elapsedRealtime()-start-2000L) {
+                            report.appendLine("IMU data timeout");break
+                        }
+                        continue
+                    }
                     val reader = pending.firstOrNull { it.request === done } ?: break
                     pending.remove(reader)
                     val n = reader.buffer.position()

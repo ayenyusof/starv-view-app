@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,13 +40,15 @@ fun ImuExplorerScreen(onBack: () -> Unit) {
     var inventory by remember { mutableStateOf(UsbImuProbe.inventory(context)) }
     var capture by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
+    val poseFlow = remember { kotlinx.coroutines.flow.MutableStateFlow<com.example.starvcompanion.glasses.ImuPose?>(null) }
+    val pose by poseFlow.collectAsState()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack, enabled = !running) { Text(tr("Назад", "Back", "Kembali")) }
-        Text("IMU Explorer v1.2.3", style = MaterialTheme.typography.headlineSmall)
+        Text("IMU Explorer v1.3", style = MaterialTheme.typography.headlineSmall)
         GlassCard(title = tr("Эксперимент", "Experimental diagnostics", "Diagnostik eksperimen")) {
             Text(tr("Это необработанные USB-пакеты, не углы головы. На время теста HID отключается. Не запускайте другие приложения очков.",
                 "Raw USB packets, not head angles. Capture pauses normal HID controls. Close other glasses apps before testing.",
@@ -120,6 +123,34 @@ fun ImuExplorerScreen(onBack: () -> Unit) {
                     }
                 }
             }) { Text(tr("Запустить тест IMU", "Start 5-second IMU test", "Mula ujian IMU 5 saat")) }
+        }
+        GlassCard(title = tr("Отслеживание головы", "Live Head Tracking (experimental)", "Penjejakan kepala (eksperimen)")) {
+            Text(tr("Держите очки неподвижно до калибровки. Затем медленно поворачивайте. Оси и единицы предварительные.",
+                "Keep glasses still until calibrated, then rotate slowly. Relative sensor axes and units are provisional. Yaw may drift.",
+                "Pastikan cermin mata statik sehingga penentukuran selesai, kemudian putarkan perlahan. Paksi relatif dan unit masih sementara. Yaw boleh hanyut."))
+            Button(enabled = !running, onClick = {
+                running = true
+                capture = ""
+                poseFlow.value = null
+                scope.launch {
+                    try {
+                        capture = GlassesServiceHolder.transport?.activeImuDiagnostic(20000L) { poseFlow.value = it } ?: "USB transport unavailable."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        capture = "Tracking error: ${e.message}"
+                    } finally {
+                        running = false
+                        inventory = UsbImuProbe.inventory(context)
+                    }
+                }
+            }) { Text(tr("Тест 20 секунд", "Start 20-second tracking", "Mula penjejakan 20 saat")) }
+            pose?.let { p ->
+                Text(if (p.ready) tr("Готово", "Tracking — calibrated", "Penjejakan — ditentukur") else tr("Не двигайте очки", "Keep glasses still — calibrating", "Jangan gerakkan cermin mata — menentukur"))
+                Text("Samples: ${p.count}")
+                Text(String.format(java.util.Locale.US, "Accel: %.3f / %.3f / %.3f\nGyro: %.3f / %.3f / %.3f", p.ax,p.ay,p.az,p.gx,p.gy,p.gz), fontFamily = FontFamily.Monospace)
+                if (p.ready) Text(String.format(java.util.Locale.US, "Yaw: %+.1f°\nPitch: %+.1f°\nRoll: %+.1f°", p.yaw,p.pitch,p.roll), style = MaterialTheme.typography.headlineSmall)
+            }
         }
         GlassCard(title = tr("Захват пакетов", "Read-only packet capture", "Rakaman paket baca sahaja")) {
             if (inventory.targets.isEmpty()) Text(tr("Нет доступных входных USB-эндпоинтов.", "No eligible USB input endpoints detected.", "Tiada endpoint input USB yang sesuai dikesan."))

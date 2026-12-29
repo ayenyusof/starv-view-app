@@ -10,6 +10,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:label="StarV Space Mirroring"
@@ -35,6 +42,14 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/starv_device_filter" />
         </activity>
+
+        <activity android:name=".space.VirtualDisplayExplorerActivity"
+            android:exported="false" android:configChanges="orientation|screenSize|screenLayout"
+            android:resizeableActivity="true" />
+        <activity android:name=".space.DisplayProbeActivity"
+            android:exported="false" android:taskAffinity="com.example.starvcompanion.displayprobe"
+            android:excludeFromRecents="true" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|density" />
 
         <service android:name=".space.ScreenCaptureService"
             android:exported="false" android:foregroundServiceType="mediaProjection" />

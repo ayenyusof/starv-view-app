@@ -262,7 +262,11 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick=onBack){Text(tr("Назад","Back","Kembali"))}
-        Text("StarV Space v1.6 — Workspace Preview",style=MaterialTheme.typography.headlineSmall)
+        Text("StarV Space v1.6.1 — Workspace Preview",style=MaterialTheme.typography.headlineSmall)
+        OutlinedButton(enabled=!running && !captureActive && !awaitingConsent && presentation==null,onClick={
+            context.startActivity(Intent(context,com.example.starvcompanion.space.VirtualDisplayExplorerActivity::class.java))
+        },modifier=Modifier.fillMaxWidth()){Text("Virtual Display Explorer")}
+        Text("Close the external preview and stop sharing before opening the display diagnostic.")
         Text(tr("Эксперимент: захват экрана с разрешения Android, до 60 секунд отслеживания.",
             "Experimental local GPU screen sharing: start with 1 minute; longer tests only after success. Use seated. Stop if uncomfortable. Protected content may be black.",
             "Perkongsian skrin GPU eksperimen: mula dengan 1 minit sebelum ujian lebih lama. Uji sambil duduk. Henti jika tidak selesa. Kandungan dilindungi mungkin hitam."))

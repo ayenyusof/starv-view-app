@@ -1,5 +1,7 @@
 package com.example.starvcompanion.glasses
 
+import com.example.starvcompanion.settings.tr
+
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -65,12 +67,23 @@ interface GlassesTransport {
 }
 
 /** Жесты тачпада — набор из оригинального приложения. */
-enum class Gesture(val display: String) {
+enum class Gesture(private val original: String) {
     TAP("TAP · OK"),
     DOUBLE_TAP("DOUBLE TAP · Назад"),
     LONG_PRESS("LONG PRESS · Рабочий стол"),
     SWIPE_LEFT("SWIPE ← · Переключить"),
     SWIPE_RIGHT("SWIPE → · Переключить"),
     SWIPE_UP("SWIPE ↑ · Переключить"),
-    SWIPE_DOWN("SWIPE ↓ · Переключить"),
+    SWIPE_DOWN("SWIPE ↓ · Переключить");
+
+    val display: String get() = when (original) {
+        "DOUBLE TAP · Назад" -> tr("DOUBLE TAP · Назад", "DOUBLE TAP · Back", "KETIK DUA KALI · Kembali")
+        "LONG PRESS · Рабочий стол" -> tr("LONG PRESS · Рабочий стол", "LONG PRESS · Desktop", "TEKAN LAMA · Desktop")
+        "SWIPE ← · Переключить" -> tr("SWIPE ← · Переключить", "SWIPE ← · Switch", "LERET ← · Tukar")
+        "SWIPE → · Переключить" -> tr("SWIPE → · Переключить", "SWIPE → · Switch", "LERET → · Tukar")
+        "SWIPE ↑ · Переключить" -> tr("SWIPE ↑ · Переключить", "SWIPE ↑ · Switch", "LERET ↑ · Tukar")
+        "SWIPE ↓ · Переключить" -> tr("SWIPE ↓ · Переключить", "SWIPE ↓ · Switch", "LERET ↓ · Tukar")
+        "TAP · OK" -> tr("TAP · OK", "TAP · OK", "KETIK · OK")
+        else -> original
+    }
 }

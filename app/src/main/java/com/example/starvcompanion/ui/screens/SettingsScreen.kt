@@ -1,5 +1,10 @@
 package com.example.starvcompanion.ui.screens
 
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+
+import com.example.starvcompanion.settings.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,10 +40,10 @@ fun SettingsScreen() {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GlassCard(title = "Тема оформления") {
+        GlassCard(title = tr("Тема оформления", "Display theme", "Tema paparan")) {
             Text(
-                "Цвета подхватываются от системы (Material You): на Android 12+ " +
-                    "приложение красится под акцент обоев вашего телефона.",
+                tr("Цвета подхватываются от системы (Material You): на Android 12+ ", "Colours follow the system (Material You): on Android 12+, ", "Warna mengikut sistem (Material You): pada Android 12+, ") +
+                    tr("приложение красится под акцент обоев вашего телефона.", "the app uses your phone wallpaper accent.", "aplikasi menggunakan warna aksen kertas dinding telefon."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -63,17 +68,27 @@ fun SettingsScreen() {
             }
             Text(
                 when (theme) {
-                    ThemeMode.SYSTEM -> "Светлая или тёмная — как в настройках телефона"
-                    ThemeMode.LIGHT -> "Всегда светлая, системный акцент"
-                    ThemeMode.DARK -> "Всегда тёмная, системный акцент"
-                    ThemeMode.AMOLED -> "Чистый чёрный фон — для AMOLED-матриц"
+                    ThemeMode.SYSTEM -> tr("Светлая или тёмная — как в настройках телефона", "Light or dark, matching phone settings", "Cerah atau gelap, mengikut tetapan telefon")
+                    ThemeMode.LIGHT -> tr("Всегда светлая, системный акцент", "Always light, with system accent", "Sentiasa cerah, dengan aksen sistem")
+                    ThemeMode.DARK -> tr("Всегда тёмная, системный акцент", "Always dark, with system accent", "Sentiasa gelap, dengan aksen sistem")
+                    ThemeMode.AMOLED -> tr("Чистый чёрный фон — для AMOLED-матриц", "Pure black background for AMOLED panels", "Latar hitam tulen untuk panel AMOLED")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        GlassCard(title = "О приложении") {
+        GlassCard(title = tr("Язык приложения", "App language", "Bahasa aplikasi")) {
+            listOf("en" to "English", "ms" to "Bahasa Melayu", "ru" to "Русский").forEach { (code, name) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = AppSettings.language == code,
+                        onClick = { AppSettings.changeLanguage(code) })
+                    Text(name)
+                }
+            }
+        }
+
+        GlassCard(title = tr("О приложении", "About app", "Perihal aplikasi")) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -84,13 +99,13 @@ fun SettingsScreen() {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "v1.0",
+                    "v1.1-local",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                "Компаньон для Meizu StarV View по официальному HID-протоколу " +
+                tr("Компаньон для Meizu StarV View по официальному HID-протоколу ", "Companion for Meizu StarV View using the official HID protocol ", "Aplikasi pendamping Meizu StarV View menggunakan protokol HID rasmi ") +
                     "(libsv_hid.so из MYVU AR 2.40.51)",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

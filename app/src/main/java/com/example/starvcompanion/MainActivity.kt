@@ -1,5 +1,7 @@
 package com.example.starvcompanion
 
+import com.example.starvcompanion.settings.tr
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -69,9 +71,9 @@ private fun StarVApp() {
     val vm: GlassesViewModel = viewModel()
 
     val tabs = listOf(
-        Tab("home", "Очки") { Icon(Icons.Filled.Usb, null) },
+        Tab("home", tr("Очки", "Glasses", "Cermin mata")) { Icon(Icons.Filled.Usb, null) },
         Tab("arspace", "AR Space") { Icon(Icons.Filled.ViewInAr, null) },
-        Tab("touchpad", "Тачпад") { Icon(Icons.Filled.DriveFileRenameOutline, null) },
+        Tab("touchpad", tr("Тачпад", "Touchpad", "Pad sentuh")) { Icon(Icons.Filled.DriveFileRenameOutline, null) },
     )
 
     Scaffold(
@@ -122,11 +124,11 @@ private fun StarVApp() {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Назад",
+                                contentDescription = tr("Назад", "Back", "Kembali"),
                             )
                         }
                         Text(
-                            "Об устройстве",
+                            tr("Об устройстве", "About device", "Maklumat peranti"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )

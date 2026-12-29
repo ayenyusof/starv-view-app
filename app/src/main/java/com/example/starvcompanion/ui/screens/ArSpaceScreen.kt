@@ -1,5 +1,7 @@
 package com.example.starvcompanion.ui.screens
 
+import com.example.starvcompanion.settings.tr
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -82,15 +84,15 @@ fun ArSpaceScreen(vm: GlassesViewModel) {
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        if (state.arSpaceActive) "AR Space активен" else "AR Space",
+                        if (state.arSpaceActive) tr("AR Space активен", "AR Space active", "AR Space aktif") else "AR Space",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Black,
                     )
                     Text(
                         if (state.arSpaceActive)
-                            "Виртуальный экран закреплён в пространстве"
+                            tr("Виртуальный экран закреплён в пространстве", "Virtual screen anchored in space", "Skrin maya ditetapkan dalam ruang")
                         else
-                            "Экран телефона как 3DoF-панель перед глазами",
+                            tr("Экран телефона как 3DoF-панель перед глазами", "Phone screen as a 3DoF panel in front of you", "Skrin telefon sebagai panel 3DoF di hadapan anda"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -107,15 +109,15 @@ fun ArSpaceScreen(vm: GlassesViewModel) {
                             else MaterialTheme.colorScheme.onPrimary,
                             text = {
                                 Text(
-                                    if (state.arSpaceActive) "Выйти в Mirroring" else "Войти в AR Space",
+                                    if (state.arSpaceActive) tr("Выйти в Mirroring", "Exit to Mirroring", "Keluar ke Mirroring") else tr("Войти в AR Space", "Enter AR Space", "Masuk AR Space"),
                                     fontWeight = FontWeight.Bold,
                                 )
                             },
                         )
                     } else {
                         Text(
-                            "AR Space требует системный XR-рантайм (Meizu/Flyme). " +
-                                "На этом телефоне он недоступен — как и в оригинальном MYVU AR.",
+                            tr("AR Space требует системный XR-рантайм (Meizu/Flyme). ", "AR Space requires the system XR runtime (Meizu/Flyme). ", "AR Space memerlukan runtime XR sistem (Meizu/Flyme). ") +
+                                tr("На этом телефоне он недоступен — как и в оригинальном MYVU AR.", "It is unavailable on this phone, as in the original MYVU AR.", "Ia tidak tersedia pada telefon ini, seperti dalam MYVU AR asal."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 8.dp),
@@ -126,7 +128,7 @@ fun ArSpaceScreen(vm: GlassesViewModel) {
         }
 
         // ── Визуализация DoF
-        GlassCard(title = "Режим Degrees of Freedom") {
+        GlassCard(title = tr("Режим Degrees of Freedom", "Degrees of freedom mode", "Mod darjah kebebasan")) {
             DofVisualizer(
                 locked = state.dofMode == DofMode.LOCKED,
                 active = state.arSpaceActive,
@@ -151,29 +153,29 @@ fun ArSpaceScreen(vm: GlassesViewModel) {
             }
             if (!xrUsable) {
                 Text(
-                    "3DoF — это рендер на стороне телефона (DOFCtrlBinder системного " +
-                        "OpenXR-рантайма), HID-командой он не переключается.",
+                    tr("3DoF — это рендер на стороне телефона (DOFCtrlBinder системного ", "3DoF is rendered on the phone (DOFCtrlBinder of the system ", "3DoF dipaparkan oleh telefon (DOFCtrlBinder dalam runtime ") +
+                        tr("OpenXR-рантайма), HID-командой он не переключается.", "OpenXR runtime); it cannot be switched by a HID command.", "OpenXR sistem); ia tidak boleh ditukar melalui arahan HID."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusBadge(
-                    if (state.dofMode == DofMode.LOCKED) "3DoF · экран закреплён" else "0DoF",
+                    if (state.dofMode == DofMode.LOCKED) tr("3DoF · экран закреплён", "3DoF · screen anchored", "3DoF · skrin ditetapkan") else "0DoF",
                     active = state.arSpaceActive,
                 )
                 StatusBadge(
-                    if (state.viewPointOk) "Взгляд откалиброван" else "Требуется рецентр",
+                    if (state.viewPointOk) tr("Взгляд откалиброван", "View calibrated", "Pandangan ditentukur") else tr("Требуется рецентр", "Recenter required", "Perlu pusatkan semula"),
                     active = state.viewPointOk,
                 )
             }
         }
 
         // ── Калибровка
-        GlassCard(title = "Калибровка взгляда") {
+        GlassCard(title = tr("Калибровка взгляда", "View calibration", "Penentukuran pandangan")) {
             Text(
-                "Смотри прямо перед собой и нажми «Скорректировать» — виртуальный экран " +
-                    "встанет по центру. Долгое нажатие на тачпаде телефона — сброс луча.",
+                tr("Смотри прямо перед собой и нажми «Скорректировать» — виртуальный экран ", "Look straight ahead and tap Recenter — the virtual screen ", "Pandang lurus dan tekan Pusatkan semula — skrin maya ") +
+                    tr("встанет по центру. Долгое нажатие на тачпаде телефона — сброс луча.", "will be centered. Long-press the phone touchpad to reset the ray.", "akan dipusatkan. Tekan lama pada pad sentuh telefon untuk menetapkan semula sinar."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -193,7 +195,7 @@ fun ArSpaceScreen(vm: GlassesViewModel) {
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.padding(3.dp))
-                        Text("Скорректировать")
+                        Text(tr("Скорректировать", "Recenter", "Pusatkan semula"))
                     },
                 )
             }

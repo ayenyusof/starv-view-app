@@ -1,5 +1,7 @@
 package com.example.starvcompanion.ui.screens
 
+import com.example.starvcompanion.settings.tr
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -54,7 +56,7 @@ fun TouchpadScreen(vm: GlassesViewModel) {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GlassCard(title = "Жесты тачпада") {
+        GlassCard(title = tr("Жесты тачпада", "Touchpad gestures", "Gerak isyarat pad sentuh")) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
@@ -70,10 +72,10 @@ fun TouchpadScreen(vm: GlassesViewModel) {
             }
         }
 
-        GlassCard(title = "Тачпад (телефон → очки)") {
+        GlassCard(title = tr("Тачпад (телефон → очки)", "Touchpad (phone → glasses)", "Pad sentuh (telefon → cermin mata)")) {
             Text(
-                "Води пальцем по площадке: жесты распознаются и отправляются очкам " +
-                    "как HID-события, как экран телефона в режиме Touchpad у StarV View.",
+                tr("Води пальцем по площадке: жесты распознаются и отправляются очкам ", "Move your finger across the pad: gestures are recognised and sent to the glasses ", "Gerakkan jari pada pad: gerak isyarat dikenal pasti dan dihantar ke cermin mata ") +
+                    tr("как HID-события, как экран телефона в режиме Touchpad у StarV View.", "as HID events, like the phone screen in StarV View touchpad mode.", "sebagai peristiwa HID, seperti skrin telefon dalam mod pad sentuh StarV View."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -85,7 +87,7 @@ fun TouchpadScreen(vm: GlassesViewModel) {
                 },
             )
             Text(
-                "Консоль очков",
+                tr("Консоль очков", "Glasses console", "Konsol cermin mata"),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -95,7 +97,7 @@ fun TouchpadScreen(vm: GlassesViewModel) {
             ) {
                 Column(Modifier.padding(12.dp)) {
                     if (state.eventLog.isEmpty()) {
-                        Text("— пусто —", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("— пусто —", "— empty —", "— kosong —"), style = MaterialTheme.typography.bodySmall)
                     } else {
                         state.eventLog.take(6).forEach { line ->
                             Text(
@@ -222,12 +224,12 @@ private fun TouchSurface(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (enabled) "Площадка ввода" else "Подключи очки",
+                if (enabled) tr("Площадка ввода", "Input area", "Kawasan input") else tr("Подключи очки", "Connect the glasses", "Sambungkan cermin mata"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "тап · двойной тап · удержание · свайпы",
+                tr("тап · двойной тап · удержание · свайпы", "tap · double tap · hold · swipe", "ketik · ketik dua kali · tahan · leret"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

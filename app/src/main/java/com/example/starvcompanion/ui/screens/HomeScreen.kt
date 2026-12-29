@@ -1,5 +1,7 @@
 package com.example.starvcompanion.ui.screens
 
+import com.example.starvcompanion.settings.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +62,7 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Очки",
+                tr("Очки", "Glasses", "Cermin mata"),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,
@@ -68,7 +70,7 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     Icons.Filled.Settings,
-                    contentDescription = "Настройки приложения",
+                    contentDescription = tr("Настройки приложения", "App settings", "Tetapan aplikasi"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -121,7 +123,7 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                     ) {
                         Icon(
                             Icons.Filled.Check,
-                            contentDescription = "Сохранить имя",
+                            contentDescription = tr("Сохранить имя", "Save name", "Simpan nama"),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -135,7 +137,7 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                     ) {
                         Icon(
                             Icons.Filled.Edit,
-                            contentDescription = "Переименовать очки",
+                            contentDescription = tr("Переименовать очки", "Rename glasses", "Namakan semula cermin mata"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -146,11 +148,11 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StatusBadge(
-                    if (state.connected) "USB подключён" else "Отключено",
+                    if (state.connected) tr("USB подключён", "USB connected", "USB disambungkan") else tr("Отключено", "Disconnected", "Terputus"),
                     active = state.connected,
                 )
                 StatusBadge(
-                    if (vm.hidAvailable) "USB HID" else "HID недоступен",
+                    if (vm.hidAvailable) "USB HID" else tr("HID недоступен", "HID unavailable", "HID tidak tersedia"),
                     active = vm.hidAvailable,
                 )
                 StatusBadge(
@@ -168,14 +170,14 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                     PillButton(
                         onClick = vm::connect,
                         modifier = Modifier.weight(1f),
-                        text = { Text("Подключить") },
+                        text = { Text(tr("Подключить", "Connect", "Sambung")) },
                     )
                     PillButton(
                         onClick = vm::refreshStatus,
                         modifier = Modifier.weight(1f),
                         container = MaterialTheme.colorScheme.surfaceContainerHighest,
                         content = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = { Text("Обновить") },
+                        text = { Text(tr("Обновить", "Refresh", "Muat semula")) },
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -184,13 +186,13 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                     onClick = vm::refreshStatus,
                     container = MaterialTheme.colorScheme.surfaceContainerHighest,
                     content = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text("Обновить") },
+                    text = { Text(tr("Обновить", "Refresh", "Muat semula")) },
                 )
             }
         }
 
         // ── Быстрая яркость
-        GlassCard(title = "Яркость") {
+        GlassCard(title = tr("Яркость", "Brightness", "Kecerahan")) {
             Text(
                 "${state.brightnessLeft}%",
                 style = MaterialTheme.typography.displayMedium,
@@ -205,7 +207,7 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
         }
 
         // ── Режим картинки
-        GlassCard(title = "Режим картинки") {
+        GlassCard(title = tr("Режим картинки", "Picture mode", "Mod paparan")) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 PictureMode.entries.forEachIndexed { index, mode ->
                     SegmentedButton(
@@ -229,7 +231,7 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
         }
 
         // ── 3D режим
-        GlassCard(title = "3D режим") {
+        GlassCard(title = tr("3D режим", "3D mode", "Mod 3D")) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -245,20 +247,20 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
         }
 
         // ── Авто-сон
-        GlassCard(title = "Авто-сон") {
+        GlassCard(title = tr("Авто-сон", "Auto sleep", "Tidur automatik")) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Глубокий сон",
+                    tr("Глубокий сон", "Deep sleep", "Tidur nyenyak"),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    if (state.deepSleepDisabled) "выкл"
-                    else "${state.sleepTimeoutSec} с",
+                    if (state.deepSleepDisabled) tr("выкл", "Off", "Mati")
+                    else tr("${state.sleepTimeoutSec} с", "${state.sleepTimeoutSec} s", "${state.sleepTimeoutSec} s"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -277,14 +279,14 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                 )
             } else {
                 Text(
-                    "Сон отключён: выставлен максимальный таймаут",
+                    tr("Сон отключён: выставлен максимальный таймаут", "Sleep disabled: maximum timeout set", "Tidur dinyahaktifkan: tempoh maksimum ditetapkan"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                "Очки засыпают через это время после снятия (proximity-сенсор). " +
-                    "Сейчас: ${if (state.worn) "надеты" else "сняты"}",
+                tr("Очки засыпают через это время после снятия (proximity-сенсор). ", "Glasses sleep after this delay when removed (proximity sensor). ", "Cermin mata memasuki mod tidur selepas tempoh ini apabila ditanggalkan (sensor jarak). ") +
+                    tr("Сейчас: ${if (state.worn) "надеты" else "сняты"}", "Now: ${if (state.worn) "worn" else "removed"}", "Kini: ${if (state.worn) "dipakai" else "ditanggalkan"}"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -295,13 +297,13 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Неглубокий сон",
+                    tr("Неглубокий сон", "Light sleep", "Tidur ringan"),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    if (state.shallowSleepDisabled) "выкл"
-                    else "${state.deviceInfo.shallowSleepSec} с",
+                    if (state.shallowSleepDisabled) tr("выкл", "Off", "Mati")
+                    else tr("${state.deviceInfo.shallowSleepSec} с", "${state.deviceInfo.shallowSleepSec} s", "${state.deviceInfo.shallowSleepSec} s"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -322,27 +324,27 @@ fun HomeScreen(vm: GlassesViewModel, onOpenSettings: () -> Unit, onOpenDeviceInf
                 )
             } else {
                 Text(
-                    "Сон отключён: выставлен максимальный таймаут",
+                    tr("Сон отключён: выставлен максимальный таймаут", "Sleep disabled: maximum timeout set", "Tidur dinyahaktifkan: tempoh maksimum ditetapkan"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                "Быстрое засыпание панели с мгновенным пробуждением — " +
-                    "отдельно от глубокого сна",
+                tr("Быстрое засыпание панели с мгновенным пробуждением — ", "Quick panel sleep with instant wake-up — ", "Panel tidur dengan cepat dan diaktifkan serta-merta — ") +
+                    tr("отдельно от глубокого сна", "separate from deep sleep", "berasingan daripada tidur nyenyak"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         // ── Об устройстве — полный паспорт
-        GlassCard(title = "Об устройстве") {
+        GlassCard(title = tr("Об устройстве", "About device", "Maklumat peranti")) {
             PillButton(
                 onClick = onOpenDeviceInfo,
                 modifier = Modifier.fillMaxWidth(),
                 container = MaterialTheme.colorScheme.secondaryContainer,
                 content = MaterialTheme.colorScheme.onSecondaryContainer,
-                text = { Text("Вся информация об устройстве") },
+                text = { Text(tr("Вся информация об устройстве", "All device information", "Semua maklumat peranti")) },
             )
         }
     }

@@ -1,5 +1,7 @@
 package com.example.starvcompanion.tiles
 
+import com.example.starvcompanion.settings.tr
+
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.example.starvcompanion.glasses.GlassesServiceHolder
@@ -57,7 +59,7 @@ class BrightnessTileService : TileService() {
             else -> Tile.STATE_INACTIVE
         }
         tile.subtitle = when {
-            state == null || !state.connected -> "нет связи"
+            state == null || !state.connected -> tr("нет связи", "No connection", "Tiada sambungan")
             else -> "${state.brightnessLeft}%"
         }
         tile.updateTile()

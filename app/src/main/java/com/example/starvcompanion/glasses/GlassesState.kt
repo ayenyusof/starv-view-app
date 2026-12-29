@@ -1,5 +1,7 @@
 package com.example.starvcompanion.glasses
 
+import com.example.starvcompanion.settings.tr
+
 /**
  * Снимок состояния очков StarV View (modelId 1002).
  *
@@ -50,9 +52,15 @@ enum class PictureMode(val label: String) {
     DIM("Dim"), MOVIE("Movie"), PRO("Pro"),
 }
 
-enum class DofMode(val label: String) {
+enum class DofMode(private val original: String) {
     LOCKED("Закреплён"),
-    FOLLOW("Следит"),
+    FOLLOW("Следит");
+
+    val label: String get() = when (original) {
+        "Закреплён" -> tr("Закреплён", "Anchored", "Ditetapkan")
+        "Следит" -> tr("Следит", "Follow", "Ikut")
+        else -> original
+    }
 }
 
 data class DeviceInfo(
@@ -64,7 +72,7 @@ data class DeviceInfo(
     val aiDspVersion: String = "0.9.7",
     /** Дисплейная панель (в оригинале — чип 7911). */
     val panel: String = "Sony microOLED ×2 · 7911",
-    val refreshRates: String = "60 / 120 Гц",
+    val refreshRates: String = "60 / 120 Hz",
     val imuFrequencyHz: Int = 400,
     /** svHidGetShallowSleepTime — неглубокий сон, с. */
     val shallowSleepSec: Int = 0,

@@ -1,5 +1,7 @@
 package com.example.starvcompanion.ui.screens
 
+import com.example.starvcompanion.settings.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,50 +42,50 @@ fun DeviceInfoScreen(vm: GlassesViewModel) {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GlassCard(title = "Идентификация") {
-            InfoRow("Имя", state.deviceName)
-            InfoRow("Модель (HID)", info.model)
+        GlassCard(title = tr("Идентификация", "Identification", "Pengenalan")) {
+            InfoRow(tr("Имя", "Name", "Nama"), state.deviceName)
+            InfoRow(tr("Модель (HID)", "Model (HID)", "Model (HID)"), info.model)
             InfoRow("modelId", state.modelId)
-            InfoRow("Серийный номер", info.sn)
+            InfoRow(tr("Серийный номер", "Serial number", "Nombor siri"), info.sn)
         }
 
-        GlassCard(title = "Прошивки") {
+        GlassCard(title = tr("Прошивки", "Firmware", "Perisian tegar")) {
             InfoRow("MCU APP", info.mcuAppVersion)
             InfoRow("MCU Boot", info.mcuBootVersion)
             InfoRow("AI DSP", info.aiDspVersion)
-            InfoRow("Активация", info.activateState.toString())
+            InfoRow(tr("Активация", "Activation", "Pengaktifan"), info.activateState.toString())
         }
 
-        GlassCard(title = "Дисплей") {
-            InfoRow("Панель", info.panel)
-            InfoRow("Частоты", info.refreshRates)
-            InfoRow("Разрешение (HID)", info.resolution.toString())
-            InfoRow("Скважность (duty)", info.duty.toString())
-            InfoRow("Стерео 3D", if (state.stereo3d) "включён (SBS)" else "выключен (2D)")
-            InfoRow("Режим картинки", state.pictureMode.label)
-            InfoRow("Яркость", "${state.brightnessLeft}% (уровень ${state.brightnessLeft / 10 + 1}/10)")
+        GlassCard(title = tr("Дисплей", "Display", "Paparan")) {
+            InfoRow(tr("Панель", "Panel", "Panel"), info.panel)
+            InfoRow(tr("Частоты", "Refresh rates", "Kadar segar semula"), info.refreshRates)
+            InfoRow(tr("Разрешение (HID)", "Resolution (HID)", "Resolusi (HID)"), info.resolution.toString())
+            InfoRow(tr("Скважность (duty)", "Duty cycle", "Kitar tugas"), info.duty.toString())
+            InfoRow(tr("Стерео 3D", "Stereo 3D", "Stereo 3D"), if (state.stereo3d) tr("включён (SBS)", "Enabled (SBS)", "Aktif (SBS)") else tr("выключен (2D)", "Disabled (2D)", "Tidak aktif (2D)"))
+            InfoRow(tr("Режим картинки", "Picture mode", "Mod paparan"), state.pictureMode.label)
+            InfoRow(tr("Яркость", "Brightness", "Kecerahan"), tr("${state.brightnessLeft}% (уровень ${state.brightnessLeft / 10 + 1}/10)", "${state.brightnessLeft}% (level ${state.brightnessLeft / 10 + 1}/10)", "${state.brightnessLeft}% (tahap ${state.brightnessLeft / 10 + 1}/10)"))
         }
 
-        GlassCard(title = "Датчики и сон") {
-            InfoRow("IMU", "${info.imuFrequencyHz} Гц")
-            InfoRow("Надевание", if (state.worn) "надеты" else "сняты")
-            InfoRow("Авто-сон", "${state.sleepTimeoutSec} с")
-            InfoRow("Неглубокий сон", "${info.shallowSleepSec} с")
+        GlassCard(title = tr("Датчики и сон", "Sensors and sleep", "Sensor dan tidur")) {
+            InfoRow("IMU", tr("${info.imuFrequencyHz} Гц", "${info.imuFrequencyHz} Hz", "${info.imuFrequencyHz} Hz"))
+            InfoRow(tr("Надевание", "Wearing status", "Status pemakaian"), if (state.worn) tr("надеты", "Worn", "Dipakai") else tr("сняты", "Removed", "Ditanggalkan"))
+            InfoRow(tr("Авто-сон", "Auto sleep", "Tidur automatik"), tr("${state.sleepTimeoutSec} с", "${state.sleepTimeoutSec} s", "${state.sleepTimeoutSec} s"))
+            InfoRow(tr("Неглубокий сон", "Light sleep", "Tidur ringan"), tr("${info.shallowSleepSec} с", "${info.shallowSleepSec} s", "${info.shallowSleepSec} s"))
         }
 
-        GlassCard(title = "Калибровка IMU") {
+        GlassCard(title = tr("Калибровка IMU", "IMU calibration", "Penentukuran IMU")) {
             Text(
-                info.calibration.ifBlank { "Калибровочные данные ещё не получены" },
+                info.calibration.ifBlank { tr("Калибровочные данные ещё не получены", "Calibration data not yet received", "Data penentukuran belum diterima") },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         // ── Консоль очков (те же события, что на экране тачпада)
-        GlassCard(title = "Консоль очков") {
+        GlassCard(title = tr("Консоль очков", "Glasses console", "Konsol cermin mata")) {
             if (state.eventLog.isEmpty()) {
                 Text(
-                    "— пусто —",
+                    tr("— пусто —", "— empty —", "— kosong —"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -8,7 +8,7 @@
 
     <application
         android:name=".App"
-        android:label="StarV View Control"
+        android:label="StarV View Multilingual"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.StarVPilot"
         android:allowBackup="true">
@@ -35,7 +35,7 @@
         <!-- Плитки быстрой настройки (шторка уведомлений) -->
         <service
             android:name=".tiles.BrightnessTileService"
-            android:label="Яркость StarV"
+            android:label="StarV Brightness"
             android:icon="@drawable/ic_tile_brightness"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
@@ -45,7 +45,7 @@
         </service>
         <service
             android:name=".tiles.PictureModeTileService"
-            android:label="Режим StarV"
+            android:label="StarV Picture Mode"
             android:icon="@drawable/ic_tile_picture_mode"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">

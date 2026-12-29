@@ -1,0 +1,94 @@
+package com.example.starvcompanion.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.example.starvcompanion.glasses.GlassesServiceHolder
+import com.example.starvcompanion.glasses.UsbImuProbe
+import com.example.starvcompanion.settings.tr
+import com.example.starvcompanion.ui.components.GlassCard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@Composable
+fun ImuExplorerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var inventory by remember { mutableStateOf(UsbImuProbe.inventory(context)) }
+    var capture by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedButton(onClick = onBack, enabled = !running) { Text(tr("Назад", "Back", "Kembali")) }
+        Text("IMU Explorer v1.2", style = MaterialTheme.typography.headlineSmall)
+        GlassCard(title = tr("Эксперимент", "Experimental diagnostics", "Diagnostik eksperimen")) {
+            Text(tr("Это необработанные USB-пакеты, не углы головы. На время теста HID отключается. Не запускайте другие приложения очков.",
+                "Raw USB packets, not head angles. Capture pauses normal HID controls. Close other glasses apps before testing.",
+                "Paket USB mentah, bukan sudut kepala. Rakaman menjeda kawalan HID biasa. Tutup aplikasi cermin mata lain sebelum menguji."))
+            Text(tr("Держите телефон неподвижно. Сначала очки неподвижны, затем медленно поверните их.",
+                "Keep the phone still. Hold the glasses still first, then rotate the glasses slowly during the five-second test.",
+                "Pastikan telefon tidak bergerak. Mula dengan cermin mata statik, kemudian putarkan perlahan semasa ujian lima saat."))
+            OutlinedButton(enabled = !running, onClick = { inventory = UsbImuProbe.inventory(context) }) {
+                Text(tr("Обновить USB", "Rescan USB", "Imbas semula USB"))
+            }
+            SelectionContainer { Text(inventory.report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+        }
+        GlassCard(title = tr("Захват пакетов", "Read-only packet capture", "Rakaman paket baca sahaja")) {
+            if (inventory.targets.isEmpty()) Text(tr("Нет доступных входных USB-эндпоинтов.", "No eligible USB input endpoints detected.", "Tiada endpoint input USB yang sesuai dikesan."))
+            inventory.targets.forEach { target ->
+                Button(modifier = Modifier.fillMaxWidth(), enabled = !running, onClick = {
+                    running = true
+                    capture = ""
+                    scope.launch {
+                        try {
+                            capture = GlassesServiceHolder.transport?.captureDiagnostic(target) ?: "USB transport unavailable."
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            capture = "Capture error: ${e.message}"
+                        } finally {
+                            running = false
+                            inventory = UsbImuProbe.inventory(context)
+                        }
+                    }
+                }) { Text(target.label) }
+            }
+            if (running) Text(tr("Запись...", "Capturing… keep the app open.", "Merakam… biarkan aplikasi terbuka."))
+            if (capture.isNotBlank()) {
+                SelectionContainer { Text(capture, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+            }
+            Text(tr("Проверьте отчет перед отправкой; пакеты могут содержать идентификаторы устройства.",
+                "Review the report before sharing; raw packets may contain device identifiers.",
+                "Semak laporan sebelum berkongsi; paket mentah mungkin mengandungi pengecam peranti."))
+            OutlinedButton(enabled = !running, onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("StarV USB report", inventory.report + "\n" + capture))
+            }) { Text(tr("Копировать отчет", "Copy report", "Salin laporan")) }
+        }
+    }
+}

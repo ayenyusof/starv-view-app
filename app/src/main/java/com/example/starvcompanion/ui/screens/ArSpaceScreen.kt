@@ -34,6 +34,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,7 +56,7 @@ import com.example.starvcompanion.ui.components.StatusBadge
 /** AR Space: вход/выход, DoF-режим, рецентр — с Canvas-визуализацией. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ArSpaceScreen(vm: GlassesViewModel) {
+fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     // AR Space/DoF работают только с системным XR-рантаймом Meizu/Flyme
     val xrUsable = vm.xrRuntimeAvailable
@@ -67,6 +68,13 @@ fun ArSpaceScreen(vm: GlassesViewModel) {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        GlassCard(title = tr("Исследователь IMU", "IMU Explorer", "Peneroka IMU")) {
+            Text(tr("Экспериментальная диагностика USB; не включает 3DoF.", "Experimental USB diagnostics; does not enable 3DoF.", "Diagnostik USB eksperimen; tidak mengaktifkan 3DoF."))
+            OutlinedButton(onClick = onOpenImu) {
+                Text(tr("Открыть диагностику", "Open IMU Explorer", "Buka Peneroka IMU"))
+            }
+        }
+
         // ── Большая кнопка входа
         GlassCard {
             Box(

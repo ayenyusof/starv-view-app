@@ -41,6 +41,7 @@ import com.example.starvcompanion.settings.AppSettings
 import com.example.starvcompanion.ui.screens.ArSpaceScreen
 import com.example.starvcompanion.ui.screens.DeviceInfoScreen
 import com.example.starvcompanion.ui.screens.HomeScreen
+import com.example.starvcompanion.ui.screens.ImuExplorerScreen
 import com.example.starvcompanion.ui.screens.SettingsScreen
 import com.example.starvcompanion.ui.screens.TouchpadScreen
 import com.example.starvcompanion.ui.theme.StarVPilotTheme
@@ -109,7 +110,8 @@ private fun StarVApp() {
                     onOpenDeviceInfo = { navController.navigate("deviceinfo") },
                 )
             }
-            composable("arspace") { ArSpaceScreen(vm) }
+            composable("arspace") { ArSpaceScreen(vm, onOpenImu = { navController.navigate("imu") }) }
+            composable("imu") { ImuExplorerScreen(onBack = { navController.popBackStack() }) }
             composable("touchpad") { TouchpadScreen(vm) }
             composable("settings") { SettingsScreen() }
             composable("deviceinfo") {

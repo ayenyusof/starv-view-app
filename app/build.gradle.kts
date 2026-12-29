@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.xraydeath.starvviewcontrol.multilingual"
+        applicationId = "com.xraydeath.starvviewcontrol.multilingual.imu"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1-local"
+        versionCode = 3
+        versionName = "1.2-experimental"
     }
 
     buildTypes {

@@ -47,6 +47,7 @@ class UsbGlassesTransport(
     private val _state = MutableStateFlow(GlassesState())
     override val state: StateFlow<GlassesState> = _state.asStateFlow()
 
+    private var diagnosticActive = false
     private var wrapper: SvHidWrapper? = null
     private var connection: UsbDeviceConnection? = null
     private var openedDevice: UsbDevice? = null
@@ -145,6 +146,7 @@ class UsbGlassesTransport(
 
     /** Полный путь подключения по образцу HidManager.openUsbDevice(). */
     private suspend fun connect(candidate: UsbDevice?) {
+        if (diagnosticActive) return
         if (candidate == null) {
             log("Очки не найдены (VID ${VALID_VIDS.joinToString()})")
             return
@@ -153,6 +155,7 @@ class UsbGlassesTransport(
 
         // 1. permission
         val device = ensurePermission(candidate) ?: return
+        if (diagnosticActive || _state.value.connected) return
 
         // 2. openDevice → fd
         val conn = usbManager.openDevice(device) ?: run {
@@ -218,6 +221,30 @@ class UsbGlassesTransport(
         }
         pollBrightness(w)
         log("HID-канал открыт · fd=$fd · ${info.sn}")
+    }
+
+    // Run from Main; the capture itself performs bounded blocking USB I/O on Dispatchers.IO.
+    suspend fun captureDiagnostic(target: UsbProbeTarget): String {
+        if (diagnosticActive) return "A capture is already running."
+        if (permissionResult != null) return "Finish the USB permission request first."
+        val device = findDevice() ?: return "StarV View not found."
+        if (!usbManager.hasPermission(device)) return "Connect glasses in the Glasses tab first."
+        if (device.deviceId != target.deviceId) return "USB device changed. Rescan first."
+        val restore = _state.value.connected
+        diagnosticActive = true
+        try {
+            disconnect()
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                UsbImuProbe.capture(usbManager, device, target)
+            }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                diagnosticActive = false
+                if (restore && findDevice()?.deviceId == device.deviceId && usbManager.hasPermission(device)) {
+                    connect(device)
+                }
+            }
+        }
     }
 
     override suspend fun disconnect() {
@@ -449,6 +476,7 @@ class UsbGlassesTransport(
     private fun pollBrightness(w: SvHidWrapper) {
         scope.launch {
             repeat(BRIGHTNESS_POLL_ATTEMPTS) { attempt ->
+                if (wrapper !== w || diagnosticActive) return@launch
                 val level = runCatching { w.svHidGetBrightnessLevel() }.getOrDefault(0)
                 val pct = levelToPercentOrNull(level)
                 if (pct != null) {
@@ -536,7 +564,7 @@ class UsbGlassesTransport(
     private inner class HidEvents : IEventCallback {
         override fun a() {
             // onHidExit: кабель вынут / канал умер
-            scope.launch { disconnect() }
+            scope.launch { if (!diagnosticActive) disconnect() }
         }
 
         override fun on7911StatusChanged(p0: Int, p1: Int, p2: Int) {

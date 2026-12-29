@@ -1,9 +1,9 @@
-name: Build StarV Multilingual APK
+name: Build StarV IMU Explorer
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [experimental/imu-explorer]
 
 permissions:
   contents: read
@@ -37,6 +37,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: StarV-View-Multilingual-v1.1
+          name: StarV-IMU-Explorer-v1.2-experimental
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

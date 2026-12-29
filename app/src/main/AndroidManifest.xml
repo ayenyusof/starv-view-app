@@ -8,7 +8,7 @@
 
     <application
         android:name=".App"
-        android:label="StarV View Multilingual"
+        android:label="StarV IMU Explorer"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.StarVPilot"
         android:allowBackup="true">

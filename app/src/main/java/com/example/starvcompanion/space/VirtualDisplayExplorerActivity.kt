@@ -105,6 +105,7 @@ class VirtualDisplayExplorerActivity:Activity() {
     private lateinit var runButton:Button
     private lateinit var launchButton:Button
     private lateinit var appButton:Button
+    private lateinit var guidance:TextView
     private lateinit var manager:DisplayManager
     private lateinit var am:ActivityManager
     private var started=0L
@@ -149,9 +150,10 @@ class VirtualDisplayExplorerActivity:Activity() {
             insets
         }
         setContentView(scroll)
-        root.addView(text("StarV Space v1.6.1 — Virtual Display Explorer").apply{textSize=21f})
+        root.addView(text("StarV Space v1.6.2 — Virtual Display Explorer").apply{textSize=21f})
         root.addView(text("Private, own-content displays · 640 × 360 each · local preview only. No root, ADB, MediaProjection or input injection. External app test is optional and requires your selection. Stop releases all test displays."))
         overview=text("");root.addView(overview)
+        guidance=text("");root.addView(guidance)
         runButton=button("1. Create three displays"){start()};root.addView(runButton)
         launchButton=button("2. Launch three built-in test activities"){launchOwn()};launchButton.isEnabled=false;root.addView(launchButton)
         appButton=button("3. Check / launch selected Android app"){chooseSlot()};appButton.isEnabled=false;root.addView(appButton)
@@ -183,6 +185,16 @@ class VirtualDisplayExplorerActivity:Activity() {
         runButton.isEnabled=!running && slots.size==3 && slots.all{it.texture.isAvailable}
         launchButton.isEnabled=running && secondary && slots.all{it.display!=null && it.launch=="not requested"}
         appButton.isEnabled=running && secondary && slots.any{it.display!=null}
+        val readyCount=slots.count{it.texture.isAvailable}
+        val createdCount=slots.count{it.display!=null}
+        guidance.text=when{
+            !running && readyCount<3 -> "Waiting for preview surfaces: "+readyCount+"/3. Scroll down to initialize previews if needed."
+            !running -> "Ready. Select Create three displays."
+            !secondary -> "Android reports secondary activities unsupported. Activity launch disabled; copy the diagnostic report."
+            createdCount<3 -> "Created "+createdCount+"/3. All three are required for the built-in test; copy the report."
+            launchButton.isEnabled -> "Created "+createdCount+"/3. Select Launch built-in test activities."
+            else -> "Launch requested. Inspect counters or test a selected app."
+        }
     }
     private fun start(){
         if(running || slots.size!=3 || slots.any{!it.texture.isAvailable})return
@@ -285,7 +297,7 @@ class VirtualDisplayExplorerActivity:Activity() {
         updateButtons()
     }
     private fun report(reason:String):String=buildString{
-        appendLine("StarV Virtual Display Explorer v1.6.1")
+        appendLine("StarV Virtual Display Explorer v1.6.2")
         appendLine("Android "+Build.VERSION.RELEASE+" SDK="+Build.VERSION.SDK_INT+"; secondary="+secondary+"; freeform="+freeform)
         appendLine("Private own-content displays, 640x360; "+reason)
         for(slot in slots){

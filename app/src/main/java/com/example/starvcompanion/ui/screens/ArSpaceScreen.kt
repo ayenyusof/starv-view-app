@@ -35,6 +35,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,7 +57,8 @@ import com.example.starvcompanion.ui.components.StatusBadge
 /** AR Space: вход/выход, DoF-режим, рецентр — с Canvas-визуализацией. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace: () -> Unit = {}) {
+fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace: () -> Unit = {},
+    onOpenDisplayExplorer: () -> Unit = {}, displayExplorerEnabled: Boolean = true) {
     val state by vm.state.collectAsState()
     // AR Space/DoF работают только с системным XR-рантаймом Meizu/Flyme
     val xrUsable = vm.xrRuntimeAvailable
@@ -68,19 +70,17 @@ fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace:
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GlassCard(title = "StarV Space v1.6.1 Workspace Preview") {
-            Text(tr("Тест внешнего дисплея и виртуального экрана. Ручное управление, без IMU.",
-                "External display and bounded live tracking test.",
-                "Ujian paparan luaran dan penjejakan langsung berhad masa."))
-            OutlinedButton(onClick = onOpenSpace) {
-                Text(tr("Открыть StarV Space", "Open StarV Space", "Buka StarV Space"))
-            }
+        Text("StarV Space v1.6.2",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        Button(onClick=onOpenDisplayExplorer,enabled=displayExplorerEnabled,modifier=Modifier.fillMaxWidth()){
+            Text("Virtual Display Explorer")
         }
-        GlassCard(title = tr("Исследователь IMU", "IMU Explorer", "Peneroka IMU")) {
-            Text(tr("Экспериментальная диагностика USB; не включает 3DoF.", "Experimental USB diagnostics; does not enable 3DoF.", "Diagnostik USB eksperimen; tidak mengaktifkan 3DoF."))
-            OutlinedButton(onClick = onOpenImu) {
-                Text(tr("Открыть диагностику", "Open IMU Explorer", "Buka Peneroka IMU"))
-            }
+        if(!displayExplorerEnabled)Text("Stop screen sharing in Workspace before starting diagnostics.",color=MaterialTheme.colorScheme.error)
+        else Text(tr("Тест трёх отдельных дисплеев Android.", "Test three separate Android displays. No glasses required.", "Uji tiga paparan Android berasingan. Cermin mata tidak diperlukan."),style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick=onOpenSpace,modifier=Modifier.fillMaxWidth()){
+            Text("Workspace — Single / Triple / Ultrawide")
+        }
+        OutlinedButton(onClick=onOpenImu,modifier=Modifier.fillMaxWidth()){
+            Text("IMU Explorer")
         }
 
         // ── Большая кнопка входа

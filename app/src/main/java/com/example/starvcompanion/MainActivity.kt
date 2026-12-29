@@ -22,6 +22,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import com.example.starvcompanion.space.ScreenCaptureService
+import com.example.starvcompanion.space.VirtualDisplayExplorerActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -79,6 +87,8 @@ private fun StarVApp() {
     )
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
             NavigationBar {
                 val backStack by navController.currentBackStackEntryAsState()
@@ -111,8 +121,19 @@ private fun StarVApp() {
                     onOpenDeviceInfo = { navController.navigate("deviceinfo") },
                 )
             }
-            composable("arspace") { ArSpaceScreen(vm, onOpenImu = { navController.navigate("imu") }, onOpenSpace = { navController.navigate("spacepreview") }) }
-            composable("spacepreview") { SpacePreviewScreen(onBack = { navController.popBackStack() }) }
+            composable("arspace") {
+                val context=LocalContext.current
+                val sharing by ScreenCaptureService.active.collectAsState()
+                SpaceControlSurface {
+                    ArSpaceScreen(vm, onOpenImu = { navController.navigate("imu") },
+                        onOpenSpace = { navController.navigate("spacepreview") },
+                        onOpenDisplayExplorer = { context.startActivity(Intent(context,VirtualDisplayExplorerActivity::class.java)) },
+                        displayExplorerEnabled = !sharing)
+                }
+            }
+            composable("spacepreview") {
+                SpaceControlSurface { SpacePreviewScreen(onBack = { navController.popBackStack() }) }
+            }
             composable("imu") { ImuExplorerScreen(onBack = { navController.popBackStack() }) }
             composable("touchpad") { TouchpadScreen(vm) }
             composable("settings") { SettingsScreen() }
@@ -141,5 +162,23 @@ private fun StarVApp() {
                 }
             }
         }
+    }
+}
+
+// Explicit high-contrast control surface for the AR pages.
+private val SpaceControlColors=darkColorScheme(
+    primary=Color(0xFF89CCFF),onPrimary=Color(0xFF08253C),
+    secondary=Color(0xFFB9CDE3),secondaryContainer=Color(0xFF28465E),
+    onSecondaryContainer=Color(0xFFF2F7FF),
+    background=Color(0xFF101923),onBackground=Color(0xFFF2F6FA),
+    surface=Color(0xFF101923),onSurface=Color(0xFFF2F6FA),
+    surfaceVariant=Color(0xFF263849),onSurfaceVariant=Color(0xFFCEDAE5),
+    surfaceContainer=Color(0xFF1B2A38),surfaceContainerHigh=Color(0xFF233647),
+    surfaceContainerHighest=Color(0xFF2B4154),outline=Color(0xFF99ADC0))
+@Composable
+private fun SpaceControlSurface(content:@Composable ()->Unit){
+    MaterialTheme(colorScheme=SpaceControlColors){
+        Surface(modifier=Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface,
+            contentColor=MaterialTheme.colorScheme.onSurface){content()}
     }
 }

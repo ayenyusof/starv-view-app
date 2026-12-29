@@ -34,6 +34,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -259,19 +262,34 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
         onDispose { trackingJob?.cancel();stopCapture();manager.unregisterDisplayListener(listener);presentation?.dismiss() }
     }
     SideEffect { presentation?.update(scene) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick=onBack){Text(tr("Назад","Back","Kembali"))}
-        Text("StarV Space v1.6.1 — Workspace Preview",style=MaterialTheme.typography.headlineSmall)
-        OutlinedButton(enabled=!running && !captureActive && !awaitingConsent && presentation==null,onClick={
+    val landscape=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
+    val canLeave=!running && !captureActive && !awaitingConsent
+    Column(Modifier.fillMaxSize().clipToBounds().padding(horizontal=12.dp)) {
+        Surface(color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                OutlinedButton(enabled=canLeave,onClick={presentation?.dismiss();presentation=null;onBack()}){
+                    Text(tr("Назад","AR Space menu","Menu AR Space"))
+                }
+                Text("Workspace v1.6.2",style=MaterialTheme.typography.titleMedium)
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().clipToBounds().verticalScroll(rememberScrollState()).padding(vertical=8.dp),
+            verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(!canLeave) Text("Stop the running test and screen sharing before returning to the AR Space menu.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(enabled=canLeave && presentation==null,onClick={
             context.startActivity(Intent(context,com.example.starvcompanion.space.VirtualDisplayExplorerActivity::class.java))
         },modifier=Modifier.fillMaxWidth()){Text("Virtual Display Explorer")}
-        Text("Close the external preview and stop sharing before opening the display diagnostic.")
+        if(presentation!=null)Text("Stop external preview to enable Virtual Display Explorer.")
+        else if(!canLeave)Text("Stop screen sharing / Live 3DoF to enable Virtual Display Explorer.")
         Text(tr("Эксперимент: захват экрана с разрешения Android, до 60 секунд отслеживания.",
             "Experimental local GPU screen sharing: start with 1 minute; longer tests only after success. Use seated. Stop if uncomfortable. Protected content may be black.",
             "Perkongsian skrin GPU eksperimen: mula dengan 1 minit sebelum ujian lebih lama. Uji sambil duduk. Henti jika tidak selesa. Kandungan dilindungi mungkin hitam."))
-        AndroidView(factory={SpaceView(it)},update={it.scene=scene},
-            modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f))
+        Box(Modifier.fillMaxWidth().height(if(landscape)128.dp else 200.dp).clipToBounds(),
+            contentAlignment=androidx.compose.ui.Alignment.Center){
+            AndroidView(factory={SpaceView(it)},update={it.scene=scene},
+                modifier=Modifier.fillMaxHeight().aspectRatio(16f/9f).clipToBounds())
+        }
         Text(tr("Внешние дисплеи","External displays","Paparan luaran")+": "+available.size)
         OutlinedButton(onClick={available=displays()}){Text(tr("Обновить","Rescan displays","Imbas semula paparan"))}
         if(available.isEmpty()) Text(tr("Нет доступного дисплея Presentation.",
@@ -426,5 +444,6 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
             FilterChip(selected=scene.grid,onClick={scene=scene.copy(grid=!scene.grid)},label={Text("Grid")})
             OutlinedButton(enabled=!driftTest || !running,onClick={origin=pose?.takeIf{it.ready}?.quaternion();scene=scene.copy(yaw=0f,pitch=0f,roll=0f,orientation=null)}){Text("Recenter")}
         }
+    }
     }
 }

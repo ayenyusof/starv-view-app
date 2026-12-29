@@ -56,7 +56,7 @@ import com.example.starvcompanion.ui.components.StatusBadge
 /** AR Space: вход/выход, DoF-режим, рецентр — с Canvas-визуализацией. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}) {
+fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     // AR Space/DoF работают только с системным XR-рантаймом Meizu/Flyme
     val xrUsable = vm.xrRuntimeAvailable
@@ -68,6 +68,14 @@ fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}) {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        GlassCard(title = "StarV Space v1.4 Preview") {
+            Text(tr("Тест внешнего дисплея и виртуального экрана. Ручное управление, без IMU.",
+                "External display and virtual screen test. Manual pose, no IMU streaming.",
+                "Ujian paparan luaran dan skrin maya. Orientasi manual, tanpa aliran IMU."))
+            OutlinedButton(onClick = onOpenSpace) {
+                Text(tr("Открыть StarV Space", "Open StarV Space", "Buka StarV Space"))
+            }
+        }
         GlassCard(title = tr("Исследователь IMU", "IMU Explorer", "Peneroka IMU")) {
             Text(tr("Экспериментальная диагностика USB; не включает 3DoF.", "Experimental USB diagnostics; does not enable 3DoF.", "Diagnostik USB eksperimen; tidak mengaktifkan 3DoF."))
             OutlinedButton(onClick = onOpenImu) {

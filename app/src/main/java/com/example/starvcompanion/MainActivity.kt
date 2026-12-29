@@ -39,6 +39,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.starvcompanion.glasses.GlassesViewModel
 import com.example.starvcompanion.settings.AppSettings
 import com.example.starvcompanion.ui.screens.ArSpaceScreen
+import com.example.starvcompanion.ui.screens.SpacePreviewScreen
 import com.example.starvcompanion.ui.screens.DeviceInfoScreen
 import com.example.starvcompanion.ui.screens.HomeScreen
 import com.example.starvcompanion.ui.screens.ImuExplorerScreen
@@ -110,7 +111,8 @@ private fun StarVApp() {
                     onOpenDeviceInfo = { navController.navigate("deviceinfo") },
                 )
             }
-            composable("arspace") { ArSpaceScreen(vm, onOpenImu = { navController.navigate("imu") }) }
+            composable("arspace") { ArSpaceScreen(vm, onOpenImu = { navController.navigate("imu") }, onOpenSpace = { navController.navigate("spacepreview") }) }
+            composable("spacepreview") { SpacePreviewScreen(onBack = { navController.popBackStack() }) }
             composable("imu") { ImuExplorerScreen(onBack = { navController.popBackStack() }) }
             composable("touchpad") { TouchpadScreen(vm) }
             composable("settings") { SettingsScreen() }

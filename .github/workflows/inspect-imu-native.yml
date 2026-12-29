@@ -1,0 +1,69 @@
+name: Inspect native IMU protocol
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [experimental/imu-explorer]
+    paths: ['.github/workflows/inspect-imu-native.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate AArch64 disassembler
+        shell: bash
+        run: |
+          set -e
+          OBJDUMP=$(command -v llvm-objdump || true)
+          if [ -z "$OBJDUMP" ]; then
+            OBJDUMP=$(find /usr/lib/llvm-* /usr/local/lib/android/sdk/ndk -name llvm-objdump -type f 2>/dev/null | head -n1 || true)
+          fi
+          if [ -z "$OBJDUMP" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y binutils-aarch64-linux-gnu
+            OBJDUMP=$(command -v aarch64-linux-gnu-objdump)
+          fi
+          echo "OBJDUMP=$OBJDUMP" >> "$GITHUB_ENV"
+      - name: Inspect exported functions and native strings
+        shell: bash
+        run: |
+          set -e
+          mkdir -p imu-analysis
+          python3 - <<'PY' | tee imu-analysis/native-report.txt
+          import pathlib, re, subprocess, os
+          base = pathlib.Path("app/src/main/jniLibs/arm64-v8a")
+          pattern = re.compile(r"imu|gyro|accel|mag_sensor|magnet|openh(id)?data|open_hid_data|rotation|quaternion|sensor|libusb.*(?:read|parse)|getHmdCmdData|register.*callback",re.I)
+          for lib in sorted(base.glob("libsv_hid*.so")):
+              print("\n===== " + lib.name + " =====")
+              syms = subprocess.check_output(["readelf","--dyn-syms","--wide",str(lib)],text=True)
+              lines = [x for x in syms.splitlines() if pattern.search(x)]
+              print("\n".join(lines))
+              strings = subprocess.check_output(["strings","-a",str(lib)],text=True,errors="replace")
+              print("\n=== matching strings ===")
+              print("\n".join(x for x in strings.splitlines() if pattern.search(x) and len(x)<400)[:18000])
+              seen=set()
+              for line in lines:
+                  cols=line.split()
+                  if len(cols)<8 or cols[3]!="FUNC" or cols[6]=="UND": continue
+                  addr=int(cols[1],16); size=int(cols[2]); name=cols[7]
+                  if not addr or not size or addr in seen: continue
+                  seen.add(addr)
+                  # Limit giant dispatch functions; the full listing is retained in an artifact.
+                  if size>24000: continue
+                  result=subprocess.run([os.environ["OBJDUMP"],"-d",f"--start-address={addr}",f"--stop-address={addr+size}",str(lib)],capture_output=True,text=True)
+                  safe=re.sub(r"[^a-zA-Z0-9_.-]","_",name)[:160]
+                  (pathlib.Path("imu-analysis")/(lib.stem+"-"+safe+"-"+hex(addr)+".txt")).write_text(result.stdout+result.stderr)
+                  if re.search(r"(?:set_?imu(?:frequency|config)?$|get_?imu_?frequency$|open_?hid_?data$|set_?imu_?frequency$|set_?imu_?config$)",name,re.I):
+                      print("\n=== "+name+" ===")
+                      print(result.stdout[:14000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarV-native-IMU-analysis
+          path: imu-analysis/
+          if-no-files-found: error

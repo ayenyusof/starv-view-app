@@ -1,0 +1,42 @@
+name: Publish tested StarV v1.1.0
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v1.1.0.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the tested APK
+        run: |
+          gh run download 52505892889 --name StarV-View-Multilingual-v1.1 --dir dist
+          test -s dist/app-debug.apk
+          mv dist/app-debug.apk dist/StarV-View-Multilingual-v1.1.0.apk
+          cd dist
+          sha256sum StarV-View-Multilingual-v1.1.0.apk > SHA256SUMS.txt
+      - name: Publish release
+        run: |
+          cat > release-notes.md <<'EOF'
+          Unofficial multilingual fork of xraydeath/starv-view-app.
+
+          - English (default), Bahasa Melayu and Russian.
+          - Language selection in Settings, saved across restarts.
+          - Separate Android application ID; the original application can remain installed.
+          - This APK is debug-signed and is the exact artifact from successful build 52505892889, tested by the repository owner.
+          - Diagnostic logs may still be in Russian.
+          - Original hardware and USB HID logic retained.
+
+          Based on the original GPL-3.0 project; bundled third-party native libraries retain their respective terms. This is not an official Meizu release.
+          EOF
+          gh release create v1.1.0 dist/StarV-View-Multilingual-v1.1.0.apk dist/SHA256SUMS.txt --target f881f3e0da60a9b503148d2a2a66917357d899ed --title "StarV View Multilingual v1.1.0" --notes-file release-notes.md

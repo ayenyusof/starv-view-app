@@ -6,9 +6,12 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
     <application
         android:name=".App"
-        android:label="StarV IMU Explorer"
+        android:label="StarV Space Mirroring"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.StarVPilot"
         android:allowBackup="true">
@@ -31,6 +34,9 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/starv_device_filter" />
         </activity>
+
+        <service android:name=".space.ScreenCaptureService"
+            android:exported="false" android:foregroundServiceType="mediaProjection" />
 
         <!-- Плитки быстрой настройки (шторка уведомлений) -->
         <service

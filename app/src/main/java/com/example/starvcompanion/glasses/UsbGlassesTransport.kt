@@ -223,7 +223,7 @@ class UsbGlassesTransport(
         log("HID-канал открыт · fd=$fd · ${info.sn}")
     }
 
-    suspend fun activeImuDiagnostic(durationMs: Long = 5000L, onPose: ((ImuPose) -> Unit)? = null): String {
+    suspend fun activeImuDiagnostic(durationMs: Long = 5000L, shouldStop: () -> Boolean = { false }, onPose: ((ImuPose) -> Unit)? = null): String {
         if (diagnosticActive) return "A capture is already running."
         if (permissionResult != null) return "Finish the USB permission request first."
         val device = findDevice() ?: return "StarV View not found."
@@ -233,7 +233,7 @@ class UsbGlassesTransport(
         try {
             disconnect()
             return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                UsbImuProbe.activeStream(usbManager, device, durationMs, onPose)
+                UsbImuProbe.activeStream(usbManager, device, durationMs, shouldStop, onPose)
             }
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {

@@ -28,7 +28,7 @@ object UsbImuProbe {
         val devices = manager.deviceList.values.sortedBy { it.deviceId }
         val targets = mutableListOf<UsbProbeTarget>()
         val report = buildString {
-            appendLine("StarV USB diagnostics v1.4.1 experimental")
+            appendLine("StarV USB diagnostics v1.5 experimental")
             appendLine("USB devices: ${devices.size}")
             for (d in devices) {
                 appendLine("VID=${hex(d.vendorId)} PID=${hex(d.productId)} class=${d.deviceClass} StarV=${matches(d)} permission=${manager.hasPermission(d)}")
@@ -274,10 +274,10 @@ object UsbImuProbe {
         return f
     }
 
-    suspend fun activeStream(manager: UsbManager, device: UsbDevice, durationMs: Long = 5000L, onPose: ((ImuPose) -> Unit)? = null): String {
+    suspend fun activeStream(manager: UsbManager, device: UsbDevice, durationMs: Long = 5000L, shouldStop: () -> Boolean = { false }, onPose: ((ImuPose) -> Unit)? = null): String {
         // Only the verified hardware variant; do not apply these packets to another VID/PID.
         if (device.vendorId != 0x2A45 || device.productId != 0x2050) return "Active test not supported for this VID/PID."
-        val window = durationMs.coerceIn(5000L, 20000L)
+        val window = durationMs.coerceIn(5000L, 60000L)
         val report = StringBuilder("Active IMU test: ${window / 1000} seconds; frequency unchanged.\n")
         val tracker = ImuTracker()
         var lastPoseUpdate = -100L
@@ -402,7 +402,7 @@ object UsbImuProbe {
             if (streamOk) {
                 start = SystemClock.elapsedRealtime()
                 readers.forEach { queueReader(it) }
-                while (pending.isNotEmpty() && SystemClock.elapsedRealtime() - start < window) {
+                while (!shouldStop() && pending.isNotEmpty() && SystemClock.elapsedRealtime() - start < window) {
                     currentCoroutineContext().ensureActive()
                     val done = try {
                         conn.requestWait((window - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(1))

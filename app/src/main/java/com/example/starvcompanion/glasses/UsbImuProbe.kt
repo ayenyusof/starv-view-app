@@ -294,7 +294,7 @@ object UsbImuProbe {
         val input = endpoint(control, 0x83) ?: return "Control IN missing."
         val conn = manager.openDevice(device) ?: return "USB open failed."
         val claimed = mutableListOf<android.hardware.usb.UsbInterface>()
-        data class Reader(val ep: Int, val request: UsbRequest, val buffer: ByteBuffer, var packets: Int = 0,
+        class Reader(val ep: Int, val request: UsbRequest, val buffer: ByteBuffer, var packets: Int = 0,
             var changed: Int = 0, var last: ByteArray? = null, var samples: Int = 0, var sampleAt: Long = -100L,
             val signatures: MutableMap<String, Int> = linkedMapOf())
         val readers = mutableListOf<Reader>()
@@ -303,14 +303,21 @@ object UsbImuProbe {
         var start = 0L
         var captureElapsed = 0L
         // The control and sensor requests remain valid until the session is closed.
-        val pending = mutableSetOf<Reader>()
+        val pending = mutableListOf<Reader>()
+        var lastValidAt = 0L
+        var waitTimeouts = 0
+        var maxSilenceMs = 0L
+        var lastHeartbeat = 0L
+        var endReason = "not started"
+        var queueFailures = 0
         val writes = mutableListOf<Pair<UsbRequest, ByteBuffer>>()
         val startReplies = mutableSetOf<Int>()
         val endReplies = mutableSetOf<Int>()
         fun queueReader(reader: Reader) {
-            if (reader !in pending) {
+            if (pending.none { it === reader }) {
                 reader.buffer.clear()
                 if (reader.request.queue(reader.buffer)) pending.add(reader)
+                else { queueFailures++; report.appendLine("RX queue failed EP 0x${hex(reader.ep)}") }
             }
         }
         fun readCompleted(done: UsbRequest, stopping: Boolean): Boolean {
@@ -395,24 +402,41 @@ object UsbImuProbe {
                     endpoint(sensor, 0x85)?.let { addReader(it) }
                 } else report.appendLine("Interface 4 busy; no forced claim.")
             }
-            if (readers.isEmpty()) return "No input readers."
+            if (readers.none { it.ep == 0x83 } || readers.none { it.ep == 0x85 }) return "Required control/sensor input unavailable."
             attempted = true
             val imuOk = send(streamFrame(true, true), "IMU enable")
             val streamOk = imuOk && send(streamFrame(true, false), "HID stream enable")
             if (streamOk) {
                 start = SystemClock.elapsedRealtime()
+                lastValidAt = start
+                endReason = "duration reached"
                 readers.forEach { queueReader(it) }
                 while (!shouldStop() && pending.isNotEmpty() && SystemClock.elapsedRealtime() - start < window) {
                     currentCoroutineContext().ensureActive()
+                    val now = SystemClock.elapsedRealtime()
+                    val silence = now-lastValidAt
+                    maxSilenceMs = maxOf(maxSilenceMs,silence)
+                    if(now-start-lastHeartbeat >= 30000L) {
+                        lastHeartbeat=now-start
+                        report.appendLine("Heartbeat t=${lastHeartbeat}ms valid sensor silence=${silence}ms pending=${pending.size} timeouts=$waitTimeouts")
+                    }
+                    if (manager.deviceList.values.none { it.deviceId == device.deviceId }) {
+                        endReason="USB device detached";break
+                    }
+                    if (queueFailures>0 || pending.none { it.ep==0x85 }) {
+                        endReason="Sensor RX queue unavailable";break
+                    }
+                    if(silence>=2000L) {
+                        endReason="IMU data timeout";break
+                    }
                     val done = try {
                         conn.requestWait((window - (SystemClock.elapsedRealtime() - start)).coerceIn(1L,250L))
                     } catch (_: TimeoutException) {
-                        if (SystemClock.elapsedRealtime() - start > 2000L && lastPoseUpdate < SystemClock.elapsedRealtime()-start-2000L) {
-                            report.appendLine("IMU data timeout");break
-                        }
+                        waitTimeouts++
                         continue
                     }
-                    val reader = pending.firstOrNull { it.request === done } ?: break
+                    val reader = pending.firstOrNull { it.request === done } ?: run { endReason="Unexpected USB completion"; null }
+                    if(reader==null) break
                     pending.remove(reader)
                     val n = reader.buffer.position()
                     if (n > 0) {
@@ -432,6 +456,7 @@ object UsbImuProbe {
                         val elapsed = SystemClock.elapsedRealtime() - start
                         if (reader.ep == 0x85) {
                             val pose = tracker.accept(data)
+                            if(pose!=null) lastValidAt=SystemClock.elapsedRealtime()
                             if (pose != null && elapsed - lastPoseUpdate >= 16) {
                                 onPose?.invoke(pose)
                                 lastPoseUpdate = elapsed
@@ -445,13 +470,17 @@ object UsbImuProbe {
                     }
                     queueReader(reader)
                 }
-            } else report.appendLine("Enable transfer failed; stopping.")
+                if(shouldStop())endReason="User requested stop"
+                else if(pending.isEmpty())endReason="No pending USB requests"
+            } else {endReason="Enable transfer failed";report.appendLine("Enable transfer failed; stopping.")}
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            endReason="Capture exception"
             report.appendLine("Capture error: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             if (start != 0L) captureElapsed = SystemClock.elapsedRealtime() - start
+            report.appendLine("Session end: $endReason; waitTimeouts=$waitTimeouts; queueFailures=$queueFailures; maxSensorSilenceMs=$maxSilenceMs; devicePresent=${manager.deviceList.values.any { it.deviceId==device.deviceId }}")
             try {
                 if (attempted) {
                     val a = finishCommand(true)

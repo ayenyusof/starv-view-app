@@ -230,15 +230,18 @@ class UsbGlassesTransport(
         if (!usbManager.hasPermission(device)) return "Connect glasses in the Glasses tab first."
         val restore = _state.value.connected
         diagnosticActive = true
+        var verifiedStop = false
         try {
             disconnect()
-            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 UsbImuProbe.activeStream(usbManager, device, durationMs, shouldStop, onPose)
             }
+            verifiedStop = report.contains("STOP ACK: IMU=true HID=true")
+            return report
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 diagnosticActive = false
-                if (restore && findDevice()?.deviceId == device.deviceId && usbManager.hasPermission(device)) connect(device)
+                if (verifiedStop && restore && findDevice()?.deviceId == device.deviceId && usbManager.hasPermission(device)) connect(device)
             }
         }
     }

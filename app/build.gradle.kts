@@ -12,8 +12,8 @@ android {
         applicationId = "com.xraydeath.starvviewcontrol.multilingual.space"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.5.1-experimental"
+        versionCode = 13
+        versionName = "1.5.2-experimental"
     }
 
     buildTypes {

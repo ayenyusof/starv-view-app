@@ -49,6 +49,7 @@ class ScreenCaptureService : Service() {
     private var target: CaptureTarget? = null
     private var profile = CaptureProfile.BALANCED
     private var closing = false
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
     private var density = 160
     private var captureWidth = 0
     private var captureHeight = 0
@@ -80,6 +81,10 @@ class ScreenCaptureService : Service() {
                 .addAction(Notification.Action.Builder(null,"Stop sharing",stop).build())
                 .build()
             startForeground(150,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            val power=getSystemService(android.os.PowerManager::class.java)
+            wakeLock=power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"StarV:ScreenCapture").apply {
+                setReferenceCounted(false);acquire(duration+35000L)
+            }
             val result=intent.getIntExtra(RESULT,Activity.RESULT_CANCELED)
             val data=if(Build.VERSION.SDK_INT>=33) intent.getParcelableExtra(DATA,Intent::class.java)
                 else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(DATA)
@@ -133,6 +138,7 @@ class ScreenCaptureService : Service() {
         if(closing)return
         closing=true
         handler.removeCallbacks(timeout)
+        runCatching { wakeLock?.let { if(it.isHeld)it.release() } };wakeLock=null
         activeState.value=false
         dimensions.value=null
         captureDisplayId=-1

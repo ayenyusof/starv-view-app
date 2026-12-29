@@ -25,7 +25,8 @@ enum class CaptureProfile(val label:String,val longEdge:Int,val fps:Int) {
     BALANCED("Balanced · 1080p class / 30 fps",1920,30),
     HIGH("High · 1080p class / 60 fps",1920,60)
 }
-data class GpuStats(val captureFps:Double=0.0,val renderFps:Double=0.0,val coalesced:Int=0)
+data class GpuStats(val captureFps:Double=0.0,val renderFps:Double=0.0,val coalesced:Int=0,
+    val avgCaptureFps:Double=0.0,val avgRenderFps:Double=0.0,val totalCapture:Long=0,val totalRender:Long=0,val totalCoalesced:Long=0)
 class CaptureTarget(val texture:SurfaceTexture,val surface:Surface) {
     @Volatile var size=Pair(2,2)
     @Volatile var fps=30
@@ -48,6 +49,7 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
         renderMode=RENDERMODE_WHEN_DIRTY
     }
     fun update(scene:SpaceState) {
+        if(engine.scene==scene)return
         engine.scene=scene
         if(!disposed) requestRender()
     }
@@ -75,6 +77,10 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
         private var captureFrames=0
         private var renderedFrames=0
         private var coalesced=0
+        private var totalCapture=0L
+        private var totalRender=0L
+        private var totalCoalesced=0L
+        private var sessionStart=0L
         private val vertices=ByteBuffer.allocateDirect(4*4*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         private val uvs=ByteBuffer.allocateDirect(8*4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
             put(floatArrayOf(0f,1f,0f,0f,1f,1f,1f,0f));position(0)
@@ -165,6 +171,7 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
             if(generation!=ScreenCaptureService.generation) {
                 generation=ScreenCaptureService.generation
                 imageReady=false;captureFrames=0;renderedFrames=0;coalesced=0;statTime=now;lastUpload=0
+                totalCapture=0;totalRender=0;totalCoalesced=0;sessionStart=now;GpuCapture.stats.value=GpuStats()
             }
             if(!active)imageReady=false
             val period=(1000.0/t.fps).toLong().coerceAtLeast(1)
@@ -174,7 +181,7 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
                     try {
                         t.texture.updateTexImage();t.texture.getTransformMatrix(transform)
                         imageReady=active;lastUpload=now
-                        if(active){captureFrames++;coalesced+=(n-1).coerceAtLeast(0)}
+                        if(active){captureFrames++;totalCapture++;coalesced+=(n-1).coerceAtLeast(0);totalCoalesced+=(n-1).coerceAtLeast(0).toLong()}
                     } catch(e:Exception) {
                         GpuCapture.error.value="Texture update failed: "+e.javaClass.simpleName
                         imageReady=false
@@ -211,10 +218,11 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
                     color(load(clip(x,-h/2,z),clip(x,h/2,z)),2,G.GL_LINES,.3f,.5f,.65f)
                 }
             }
-            renderedFrames++
-            if(now-statTime>=1000){
+            if(active){renderedFrames++;totalRender++}
+            if(active && now-statTime>=1000){
                 val dt=(now-statTime)/1000.0
-                GpuCapture.stats.value=GpuStats(captureFrames/dt,renderedFrames/dt,coalesced)
+                val totalDt=((now-sessionStart)/1000.0).coerceAtLeast(.001)
+                GpuCapture.stats.value=GpuStats(captureFrames/dt,renderedFrames/dt,coalesced,totalCapture/totalDt,totalRender/totalDt,totalCapture,totalRender,totalCoalesced)
                 statTime=now;captureFrames=0;renderedFrames=0;coalesced=0
             }
         }

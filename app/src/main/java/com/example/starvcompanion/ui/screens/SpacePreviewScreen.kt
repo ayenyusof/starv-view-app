@@ -157,6 +157,10 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     var minutes by remember { mutableStateOf(prefs.getInt("minutes",1).takeIf{it in listOf(1,5,15)} ?: 1) }
     var driftTest by remember { mutableStateOf(false) }
     var batteryTemp by remember { mutableStateOf<Float?>(null) }
+    var peakBatteryTemp by remember { mutableStateOf<Float?>(null) }
+    var thermalStatus by remember { mutableStateOf(-1) }
+    var peakThermal by remember { mutableStateOf(-1) }
+    var sessionElapsed by remember { mutableStateOf(0L) }
     LaunchedEffect(scene.distance,scene.width,scene.follow,scene.grid,scene.zUp,profile,minutes) {
         prefs.edit().putFloat("distance",scene.distance).putFloat("width",scene.width)
             .putBoolean("follow",scene.follow).putBoolean("grid",scene.grid).putBoolean("zUp",scene.zUp)
@@ -177,10 +181,15 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     val gpuStats by GpuCapture.stats.collectAsState()
     val gpuError by GpuCapture.error.collectAsState()
     LaunchedEffect(running,captureActive) {
+        val power=context.getSystemService(android.os.PowerManager::class.java)
         while(running || captureActive) {
             val battery=context.registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             batteryTemp=battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Int.MIN_VALUE)
                 ?.takeIf{it!=Int.MIN_VALUE}?.div(10f)
+            batteryTemp?.let { peakBatteryTemp=maxOf(peakBatteryTemp ?: it,it) }
+            thermalStatus=power.currentThermalStatus
+            peakThermal=maxOf(peakThermal,thermalStatus)
+            if(thermalStatus>=android.os.PowerManager.THERMAL_STATUS_SEVERE)stopSignal.set(true)
             kotlinx.coroutines.delay(5000)
         }
     }
@@ -200,6 +209,15 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
                     .putExtra(ScreenCaptureService.DURATION,minutes*60000L))
             } catch(e:Exception) { status="Capture start failed: "+e.javaClass.simpleName }
         } else status="Screen sharing not started"
+    }
+    LaunchedEffect(running) {
+        if(running){
+            val started=android.os.SystemClock.elapsedRealtime()
+            while(true){sessionElapsed=android.os.SystemClock.elapsedRealtime()-started;kotlinx.coroutines.delay(1000)}
+        }
+    }
+    LaunchedEffect(gpuTarget,gpuError,captureActive) {
+        if(captureActive && (gpuTarget==null || gpuError.isNotBlank())) { stopSignal.set(true);stopCapture() }
     }
     LaunchedEffect(captureActive) {
         if(captureActive)wasSharing=true
@@ -228,7 +246,7 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick=onBack){Text(tr("Назад","Back","Kembali"))}
-        Text("StarV Space v1.5.1 — GPU Mirroring",style=MaterialTheme.typography.headlineSmall)
+        Text("StarV Space v1.5.2 — Reliability",style=MaterialTheme.typography.headlineSmall)
         Text(tr("Эксперимент: захват экрана с разрешения Android, до 60 секунд отслеживания.",
             "Experimental local GPU screen sharing: start with 1 minute; longer tests only after success. Use seated. Stop if uncomfortable. Protected content may be black.",
             "Perkongsian skrin GPU eksperimen: mula dengan 1 minit sebelum ujian lebih lama. Uji sambil duduk. Henti jika tidak selesa. Kandungan dilindungi mungkin hitam."))
@@ -287,11 +305,13 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
             Text("Local GPU preview · "+(captureSize?.let { "${it.first} × ${it.second}" } ?: "Waiting for size"))
             Text(String.format(java.util.Locale.US,"Texture %.1f FPS · Render %.1f FPS · Coalesced signals %d/s",
                 gpuStats.captureFps,gpuStats.renderFps,gpuStats.coalesced))
-            Text("Battery temperature: "+(batteryTemp?.let{"%.1f °C".format(it)} ?: "Unavailable"))
+            Text("Battery temperature: "+(batteryTemp?.let{"%.1f °C".format(it)} ?: "Unavailable")+" · Android thermal status "+thermalStatus)
+            Text(String.format(java.util.Locale.US,"Session average: texture %.1f / render %.1f FPS",gpuStats.avgCaptureFps,gpuStats.avgRenderFps))
             OutlinedButton(onClick={stopSignal.set(true);stopCapture()}) { Text("Stop screen sharing") }
         }
         Button(enabled=!running && !needsReconnect && presentation!=null,onClick={
             running=true
+            peakBatteryTemp=batteryTemp;peakThermal=thermalStatus;sessionElapsed=0
             stopSignal=java.util.concurrent.atomic.AtomicBoolean(false)
             val signal=stopSignal
             report=""
@@ -299,12 +319,17 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
             poseFlow.value=null
             scene=scene.copy(yaw=0f,pitch=0f,roll=0f,orientation=null)
             trackingJob=scope.launch {
+                var lock:android.os.PowerManager.WakeLock?=null
                 try {
+                    val power=context.getSystemService(android.os.PowerManager::class.java)
+                    lock=power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"StarV:ImuTest").apply {
+                        setReferenceCounted(false);acquire(minutes*60000L+15000L)
+                    }
                     report=GlassesServiceHolder.transport?.activeImuDiagnostic(minutes*60000L, shouldStop={signal.get()}) { poseFlow.value=it }
                         ?: "USB transport unavailable."
                     needsReconnect=!report.contains("STOP ACK: IMU=true HID=true")
                     report+="\nProfile: "+profile.label+"; stationary test requested="+driftTest+
-                        "\nLast GPU window: "+gpuStats+"; battery temperature="+batteryTemp
+                        "\nGPU session statistics: "+GpuCapture.stats.value+"; peak battery temperature="+peakBatteryTemp+"; peak Android thermal status="+peakThermal
                 } catch(e: CancellationException) {
                     needsReconnect=true
                     report="Test cancelled. Unplug and reconnect glasses before another test."
@@ -313,6 +338,7 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
                     needsReconnect=true
                     report="Tracking error: "+e.message
                 } finally {
+                    runCatching { lock?.let { if(it.isHeld)it.release() } }
                     running=false
                     stopCapture()
                     scene=scene.copy(orientation=null)
@@ -321,6 +347,7 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
         }) { Text("Start $minutes-minute Live 3DoF") }
         if(running) {
             Text(if(pose?.ready==true) "Tracking active" else "Hold glasses still for warm-up and calibration")
+            Text("Elapsed: "+sessionElapsed/1000+" / "+minutes*60+" seconds")
             pose?.let { p ->
                 Text(String.format(java.util.Locale.US,"IMU %.1f Hz · gaps %d · rejected %d · heading change %+.2f°",
                     p.deviceHz,p.gaps,p.rejected,p.headingChange))
@@ -330,7 +357,7 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
         if(needsReconnect) Text("Unplug/reconnect USB, then reopen this screen before another test.")
         if(report.isNotBlank()) {
             val summary=report.lines().filter { it.startsWith("STOP ACK") || it.startsWith("Decoded") ||
-                it.startsWith("Capture duration") || it.contains("not fully verified") || it.startsWith("Tracking error") ||
+                it.startsWith("Capture duration") || it.startsWith("Session end:") || it.contains("not fully verified") || it.startsWith("Tracking error") ||
                 it.startsWith("Test cancelled") }.joinToString("\n")
             Text(summary.ifBlank { report.take(500) })
             OutlinedButton(onClick={

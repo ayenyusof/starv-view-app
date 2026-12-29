@@ -68,7 +68,7 @@ fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace:
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GlassCard(title = "StarV Space v1.5.1 GPU Mirroring") {
+        GlassCard(title = "StarV Space v1.5.2 Reliability") {
             Text(tr("Тест внешнего дисплея и виртуального экрана. Ручное управление, без IMU.",
                 "External display and bounded live tracking test.",
                 "Ujian paparan luaran dan penjejakan langsung berhad masa."))

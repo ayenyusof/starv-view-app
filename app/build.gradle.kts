@@ -12,8 +12,8 @@ android {
         applicationId = "com.xraydeath.starvviewcontrol.multilingual.imu"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.2.2-experimental"
+        versionCode = 6
+        versionName = "1.2.3-experimental"
     }
 
     buildTypes {

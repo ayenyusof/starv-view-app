@@ -45,7 +45,7 @@ fun ImuExplorerScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack, enabled = !running) { Text(tr("Назад", "Back", "Kembali")) }
-        Text("IMU Explorer v1.2.2", style = MaterialTheme.typography.headlineSmall)
+        Text("IMU Explorer v1.2.3", style = MaterialTheme.typography.headlineSmall)
         GlassCard(title = tr("Эксперимент", "Experimental diagnostics", "Diagnostik eksperimen")) {
             Text(tr("Это необработанные USB-пакеты, не углы головы. На время теста HID отключается. Не запускайте другие приложения очков.",
                 "Raw USB packets, not head angles. Capture pauses normal HID controls. Close other glasses apps before testing.",
@@ -99,6 +99,27 @@ fun ImuExplorerScreen(onBack: () -> Unit) {
                     }
                 }
             }) { Text(tr("Читать частоту IMU", "Query IMU Frequency", "Baca Frekuensi IMU")) }
+        }
+        GlassCard(title = tr("Активный тест IMU", "Active IMU test", "Ujian IMU aktif")) {
+            Text(tr("Снимите очки. Тест включает поток на 5 секунд и затем отправляет команды остановки. Частота не изменяется.",
+                "Remove glasses from your face. This test enables streaming for 5 seconds, then sends stop commands. Frequency is unchanged. Unplug/reconnect afterward.",
+                "Tanggalkan cermin mata. Ujian mengaktifkan aliran selama 5 saat, kemudian menghantar arahan berhenti. Frekuensi tidak diubah. Cabut dan sambung semula selepas ujian."))
+            Button(enabled = !running, onClick = {
+                running = true
+                capture = ""
+                scope.launch {
+                    try {
+                        capture = GlassesServiceHolder.transport?.activeImuDiagnostic() ?: "USB transport unavailable."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        capture = "Active test error: ${e.message}"
+                    } finally {
+                        running = false
+                        inventory = UsbImuProbe.inventory(context)
+                    }
+                }
+            }) { Text(tr("Запустить тест IMU", "Start 5-second IMU test", "Mula ujian IMU 5 saat")) }
         }
         GlassCard(title = tr("Захват пакетов", "Read-only packet capture", "Rakaman paket baca sahaja")) {
             if (inventory.targets.isEmpty()) Text(tr("Нет доступных входных USB-эндпоинтов.", "No eligible USB input endpoints detected.", "Tiada endpoint input USB yang sesuai dikesan."))

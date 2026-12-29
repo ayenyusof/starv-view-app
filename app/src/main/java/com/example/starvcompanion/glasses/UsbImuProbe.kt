@@ -28,7 +28,7 @@ object UsbImuProbe {
         val devices = manager.deviceList.values.sortedBy { it.deviceId }
         val targets = mutableListOf<UsbProbeTarget>()
         val report = buildString {
-            appendLine("StarV USB diagnostics v1.2.2 experimental")
+            appendLine("StarV USB diagnostics v1.2.3 experimental")
             appendLine("USB devices: ${devices.size}")
             for (d in devices) {
                 appendLine("VID=${hex(d.vendorId)} PID=${hex(d.productId)} class=${d.deviceClass} StarV=${matches(d)} permission=${manager.hasPermission(d)}")
@@ -221,7 +221,7 @@ object UsbImuProbe {
                     report.appendLine("RX $received: ${bytes(data)}")
                     if (count >= 8 && (data[0].toInt() and 255) == 0x42 &&
                         (data[4].toInt() and 255) == 3 && (data[5].toInt() and 255) == 6) {
-                        report.appendLine("Matched IMU frequency reply. Raw value byte[7]=${data[7].toInt() and 255}; unit/encoding not yet verified.")
+                        report.appendLine("Matched IMU frequency reply. Code byte[6]=${data[6].toInt() and 255}; native mapping Hz=${frequencyHz(data[6].toInt() and 255)}")
                         found = true
                         break
                     }
@@ -243,6 +243,160 @@ object UsbImuProbe {
             }
         }
         report.appendLine("Only the documented frequency query was sent; no IMU enable, firmware or calibration commands.")
+        return report.toString()
+    }
+
+    private fun frequencyHz(code: Int): String = when (code) {
+        0, 15 -> "500"
+        7 -> "200"
+        8 -> "100"
+        9 -> "50"
+        10 -> "25"
+        11 -> "12.5"
+        else -> "unknown"
+    }
+
+    // Frame layout recovered from sv_hid_set_imu (0x4d9d4) and
+    // sv_hid_getHmdCmdData_Ext case 0x6d (0x68cb4) in bundled libsv_hid.so.
+    private fun streamFrame(enable: Boolean, imu: Boolean): ByteArray {
+        val state = if (enable) 1 else 0
+        val f = ByteArray(64)
+        f[0] = 0x42
+        f[3] = if (imu) 0x3e else 0x06
+        f[4] = 3
+        f[5] = if (imu) 1 else 7
+        f[6] = state.toByte()
+        if (imu) { f[8] = 3; f[63] = 0xff.toByte() }
+        else f[7] = 0xff.toByte()
+        val sum = (3 until if (imu) 63 else 7).sumOf { f[it].toInt() and 255 }
+        f[1] = (sum shr 8).toByte()
+        f[2] = sum.toByte()
+        return f
+    }
+
+    suspend fun activeStream(manager: UsbManager, device: UsbDevice): String {
+        // Only the verified hardware variant; do not apply these packets to another VID/PID.
+        if (device.vendorId != 0x2A45 || device.productId != 0x2050) return "Active test not supported for this VID/PID."
+        val report = StringBuilder("Active IMU test: 5 seconds; frequency unchanged.\n")
+        val control = (0 until device.interfaceCount).map { device.getInterface(it) }
+            .firstOrNull { it.id == 3 && it.alternateSetting == 0 && it.interfaceClass == UsbConstants.USB_CLASS_HID }
+            ?: return "Control interface 3 missing."
+        val sensor = (0 until device.interfaceCount).map { device.getInterface(it) }
+            .firstOrNull { it.id == 4 && it.alternateSetting == 0 && it.interfaceClass == UsbConstants.USB_CLASS_HID }
+        fun endpoint(intf: android.hardware.usb.UsbInterface, address: Int) =
+            (0 until intf.endpointCount).map { intf.getEndpoint(it) }.firstOrNull {
+                it.address == address && it.type == UsbConstants.USB_ENDPOINT_XFER_INT && it.maxPacketSize == 64
+            }
+        val out = endpoint(control, 0x03) ?: return "Control OUT missing."
+        val input = endpoint(control, 0x83) ?: return "Control IN missing."
+        val conn = manager.openDevice(device) ?: return "USB open failed."
+        val claimed = mutableListOf<android.hardware.usb.UsbInterface>()
+        data class Reader(val ep: Int, val request: UsbRequest, val buffer: ByteBuffer, var packets: Int = 0,
+            var changed: Int = 0, var last: ByteArray? = null, var samples: Int = 0, var sampleAt: Long = -100L,
+            val signatures: MutableMap<String, Int> = linkedMapOf())
+        val readers = mutableListOf<Reader>()
+        var attempted = false
+        var tx: UsbRequest? = null
+        var start = 0L
+        fun send(frame: ByteArray, name: String): Boolean {
+            report.appendLine("$name TX: ${bytes(frame)}")
+            val req = UsbRequest()
+            tx = req
+            try {
+                if (!req.initialize(conn, out)) return false
+                val b = ByteBuffer.allocateDirect(64)
+                b.put(frame); b.flip()
+                if (!req.queue(b)) return false
+                val done = conn.requestWait(1000)
+                val ok = done === req && b.position() == 64
+                report.appendLine("$name transferred=${b.position()} success=$ok")
+                return ok
+            } catch (e: Exception) {
+                report.appendLine("$name error: ${e.javaClass.simpleName}: ${e.message}")
+                return false
+            } finally {
+                runCatching { req.cancel() }
+                runCatching { req.close() }
+                tx = null
+            }
+        }
+        fun addReader(ep: android.hardware.usb.UsbEndpoint) {
+            val req = UsbRequest()
+            if (req.initialize(conn, ep)) readers.add(Reader(ep.address, req, ByteBuffer.allocateDirect(64)))
+            else { req.close(); report.appendLine("RX init failed EP 0x${hex(ep.address)}") }
+        }
+        try {
+            if (!conn.claimInterface(control, false)) return "Interface 3 busy; no forced claim."
+            claimed.add(control)
+            addReader(input)
+            if (sensor != null) {
+                if (conn.claimInterface(sensor, false)) {
+                    claimed.add(sensor)
+                    endpoint(sensor, 0x85)?.let { addReader(it) }
+                } else report.appendLine("Interface 4 busy; no forced claim.")
+            }
+            if (readers.isEmpty()) return "No input readers."
+            attempted = true
+            val imuOk = send(streamFrame(true, true), "IMU enable")
+            val streamOk = imuOk && send(streamFrame(true, false), "HID stream enable")
+            if (streamOk) {
+                start = SystemClock.elapsedRealtime()
+                val pending = readers.filter { it.request.queue(it.buffer) }.toMutableList()
+                while (pending.isNotEmpty() && SystemClock.elapsedRealtime() - start < 5000L) {
+                    currentCoroutineContext().ensureActive()
+                    val done = try {
+                        conn.requestWait((5000L - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(1))
+                    } catch (_: TimeoutException) { break }
+                    val reader = pending.firstOrNull { it.request === done } ?: break
+                    val n = reader.buffer.position()
+                    if (n > 0) {
+                        reader.buffer.flip()
+                        val data = ByteArray(n); reader.buffer.get(data)
+                        reader.packets++
+                        if (reader.last?.contentEquals(data) == false) reader.changed++
+                        reader.last = data
+                        val signature = if (n >= 6 && data[0] == 0x42.toByte())
+                            "42/" + bytes(data.copyOfRange(4,6)) else "other/" + bytes(data.take(2).toByteArray())
+                        if (reader.signatures.size < 80 || reader.signatures.containsKey(signature))
+                            reader.signatures[signature] = (reader.signatures[signature] ?: 0) + 1
+                        val elapsed = SystemClock.elapsedRealtime() - start
+                        if (reader.samples < 240 && (reader.samples < 12 || elapsed - reader.sampleAt >= 25)) {
+                            report.appendLine("EP 0x${hex(reader.ep)} t=${elapsed}ms len=$n ${bytes(data)}")
+                            reader.samples++
+                            reader.sampleAt = elapsed
+                        }
+                    }
+                    reader.buffer.clear()
+                    if (!reader.request.queue(reader.buffer)) pending.remove(reader)
+                }
+            } else report.appendLine("Enable transfer failed; stopping.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report.appendLine("Capture error: ${e.javaClass.simpleName}: ${e.message}")
+        } finally {
+            // Close input requests before sending disable commands. A stale completion may still
+            // be reported, so retry the stop sequence if the first transfer cannot be verified.
+            for (reader in readers) {
+                runCatching { reader.request.cancel() }
+                runCatching { reader.request.close() }
+            }
+            runCatching { tx?.cancel() }; runCatching { tx?.close() }
+            if (attempted) {
+                val a = send(streamFrame(false, true), "IMU disable")
+                val b = send(streamFrame(false, false), "HID stream disable")
+                if (!a) send(streamFrame(false, true), "IMU disable retry")
+                if (!b) send(streamFrame(false, false), "HID stream disable retry")
+                if (!a || !b) report.appendLine("Stop transfer not fully verified; unplug/reconnect glasses after test.")
+            }
+            for (intf in claimed.asReversed()) runCatching { conn.releaseInterface(intf) }
+            conn.close()
+        }
+        for (reader in readers) {
+            report.appendLine("EP 0x${hex(reader.ep)} packets=${reader.packets} changes=${reader.changed} samples=${reader.samples}")
+            report.appendLine("Signatures: ${reader.signatures}")
+        }
+        report.appendLine("Raw reports, not decoded orientation. No frequency, calibration or firmware writes. Unplug/reconnect after test to reset the session.")
         return report.toString()
     }
 

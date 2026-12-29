@@ -223,6 +223,26 @@ class UsbGlassesTransport(
         log("HID-канал открыт · fd=$fd · ${info.sn}")
     }
 
+    suspend fun activeImuDiagnostic(): String {
+        if (diagnosticActive) return "A capture is already running."
+        if (permissionResult != null) return "Finish the USB permission request first."
+        val device = findDevice() ?: return "StarV View not found."
+        if (!usbManager.hasPermission(device)) return "Connect glasses in the Glasses tab first."
+        val restore = _state.value.connected
+        diagnosticActive = true
+        try {
+            disconnect()
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                UsbImuProbe.activeStream(usbManager, device)
+            }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                diagnosticActive = false
+                if (restore && findDevice()?.deviceId == device.deviceId && usbManager.hasPermission(device)) connect(device)
+            }
+        }
+    }
+
     suspend fun frequencyDiagnostic(): String {
         if (diagnosticActive) return "A capture is already running."
         if (permissionResult != null) return "Finish the USB permission request first."

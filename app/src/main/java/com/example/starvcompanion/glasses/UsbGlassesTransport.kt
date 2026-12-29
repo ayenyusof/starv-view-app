@@ -223,6 +223,28 @@ class UsbGlassesTransport(
         log("HID-канал открыт · fd=$fd · ${info.sn}")
     }
 
+    suspend fun frequencyDiagnostic(): String {
+        if (diagnosticActive) return "A capture is already running."
+        if (permissionResult != null) return "Finish the USB permission request first."
+        val device = findDevice() ?: return "StarV View not found."
+        if (!usbManager.hasPermission(device)) return "Connect glasses in the Glasses tab first."
+        val restore = _state.value.connected
+        val nativeFrequency = if (restore) runCatching { wrapper?.svHidGetImuFrequency() }.getOrNull() else null
+        diagnosticActive = true
+        try {
+            disconnect()
+            return "Native frequency before disconnect: $nativeFrequency\n" +
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    UsbImuProbe.queryImuFrequency(usbManager, device)
+                }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                diagnosticActive = false
+                if (restore && findDevice()?.deviceId == device.deviceId && usbManager.hasPermission(device)) connect(device)
+            }
+        }
+    }
+
     // Read all HID report descriptors in an exclusive session, then restore normal HID.
     suspend fun describeDiagnostic(): String {
         if (diagnosticActive) return "A capture is already running."

@@ -28,7 +28,7 @@ object UsbImuProbe {
         val devices = manager.deviceList.values.sortedBy { it.deviceId }
         val targets = mutableListOf<UsbProbeTarget>()
         val report = buildString {
-            appendLine("StarV USB diagnostics v1.2.1 experimental")
+            appendLine("StarV USB diagnostics v1.2.2 experimental")
             appendLine("USB devices: ${devices.size}")
             for (d in devices) {
                 appendLine("VID=${hex(d.vendorId)} PID=${hex(d.productId)} class=${d.deviceClass} StarV=${matches(d)} permission=${manager.hasPermission(d)}")
@@ -163,6 +163,87 @@ object UsbImuProbe {
             appendLine("Usages (page:id): ${usages.take(100).joinToString()}")
             for ((key, value) in bits) appendLine("${key.first} report ID=${key.second} payloadBits=$value bytes=${(value + 7) / 8 + if (key.second != 0L) 1 else 0}")
         }.trimEnd()
+    }
+
+    // Read-only IMU frequency query documented in xraydeath/starv-view-qt protocol.h.
+    // Report ID 0 is not transmitted on the raw USB interrupt endpoint.
+    suspend fun queryImuFrequency(manager: UsbManager, device: UsbDevice): String {
+        if (!matches(device)) return "Not a recognised StarV device."
+        val report = StringBuilder("Known IMU frequency query (no setting changes)\n")
+        for (i in 0 until device.interfaceCount) {
+            currentCoroutineContext().ensureActive()
+            val intf = device.getInterface(i)
+            if (intf.alternateSetting != 0 || intf.interfaceClass != UsbConstants.USB_CLASS_HID) continue
+            val eps = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
+            val output = eps.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT && it.type == UsbConstants.USB_ENDPOINT_XFER_INT && it.maxPacketSize == 64 } ?: continue
+            val input = eps.firstOrNull { it.direction == UsbConstants.USB_DIR_IN && it.type == UsbConstants.USB_ENDPOINT_XFER_INT && it.maxPacketSize == 64 } ?: continue
+            report.appendLine("IF ${intf.id}: OUT=0x${hex(output.address)} IN=0x${hex(input.address)}")
+            val conn = manager.openDevice(device)
+            if (conn == null) { report.appendLine("USB open failed."); continue }
+            var claimed = false
+            var txRequest: UsbRequest? = null
+            var rxRequest: UsbRequest? = null
+            try {
+                claimed = conn.claimInterface(intf, false)
+                if (!claimed) { report.appendLine("Interface busy."); continue }
+                val tx = UsbRequest()
+                txRequest = tx
+                val rx = UsbRequest()
+                rxRequest = rx
+                if (!tx.initialize(conn, output) || !rx.initialize(conn, input)) {
+                    report.appendLine("Request init failed."); continue
+                }
+                val frame = ByteArray(64)
+                val prefix = byteArrayOf(0x42, 0x00, 0x0F, 0x06, 0x03, 0x06, 0x00, 0xFF.toByte())
+                prefix.copyInto(frame)
+                val txBuffer = ByteBuffer.allocateDirect(64)
+                txBuffer.put(frame); txBuffer.flip()
+                report.appendLine("TX: ${bytes(frame)}")
+                if (!tx.queue(txBuffer)) { report.appendLine("TX queue failed."); continue }
+                val txDone = conn.requestWait(1000)
+                if (txDone !== tx) { report.appendLine("TX completion unavailable."); continue }
+                report.appendLine("TX transferred=${txBuffer.position()} bytes")
+                val stop = SystemClock.elapsedRealtime() + 2500
+                var found = false
+                var received = 0
+                val rxBuffer = ByteBuffer.allocateDirect(64)
+                while (received < 40 && SystemClock.elapsedRealtime() < stop) {
+                    currentCoroutineContext().ensureActive()
+                    rxBuffer.clear()
+                    if (!rx.queue(rxBuffer)) break
+                    val done = conn.requestWait((stop - SystemClock.elapsedRealtime()).coerceAtLeast(1))
+                    if (done !== rx) break
+                    val count = rxBuffer.position()
+                    if (count <= 0) continue
+                    rxBuffer.flip()
+                    val data = ByteArray(count); rxBuffer.get(data)
+                    received++
+                    report.appendLine("RX $received: ${bytes(data)}")
+                    if (count >= 8 && (data[0].toInt() and 255) == 0x42 &&
+                        (data[4].toInt() and 255) == 3 && (data[5].toInt() and 255) == 6) {
+                        report.appendLine("Matched IMU frequency reply. Raw value byte[7]=${data[7].toInt() and 255}; unit/encoding not yet verified.")
+                        found = true
+                        break
+                    }
+                }
+                if (!found) report.appendLine("No matching frequency response.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: TimeoutException) {
+                report.appendLine("USB timeout.")
+            } catch (e: Exception) {
+                report.appendLine("USB error: ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                runCatching { txRequest?.cancel() }
+                runCatching { rxRequest?.cancel() }
+                runCatching { txRequest?.close() }
+                runCatching { rxRequest?.close() }
+                if (claimed) runCatching { conn.releaseInterface(intf) }
+                conn.close()
+            }
+        }
+        report.appendLine("Only the documented frequency query was sent; no IMU enable, firmware or calibration commands.")
+        return report.toString()
     }
 
     suspend fun capture(manager: UsbManager, device: UsbDevice, target: UsbProbeTarget): String {

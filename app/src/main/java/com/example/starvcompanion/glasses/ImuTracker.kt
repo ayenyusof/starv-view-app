@@ -7,7 +7,8 @@ import kotlin.math.*
 
 data class ImuPose(val count: Int, val ready: Boolean, val ax: Double, val ay: Double, val az: Double,
     val gx: Double, val gy: Double, val gz: Double,
-    val yaw: Double, val pitch: Double, val roll: Double)
+    val yaw: Double, val pitch: Double, val roll: Double,
+    val qw: Double = 1.0, val qx: Double = 0.0, val qy: Double = 0.0, val qz: Double = 0.0)
 
 private data class Vec(val x: Double, val y: Double, val z: Double) {
     operator fun plus(o: Vec) = Vec(x+o.x,y+o.y,z+o.z)
@@ -96,7 +97,7 @@ class ImuTracker {
         val roll=atan2(2*(q.w*q.x+q.y*q.z),1-2*(q.x*q.x+q.y*q.y))*180/PI
         val pitch=asin((2*(q.w*q.y-q.z*q.x)).coerceIn(-1.0,1.0))*180/PI
         val yaw=atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))*180/PI
-        return ImuPose(count,ready,a.x,a.y,a.z,g.x,g.y,g.z,yaw,pitch,roll).also{latest=it}
+        return ImuPose(count,ready,a.x,a.y,a.z,g.x,g.y,g.z,yaw,pitch,roll,q.w,q.x,q.y,q.z).also{latest=it}
     }
 
     fun summary(): String {

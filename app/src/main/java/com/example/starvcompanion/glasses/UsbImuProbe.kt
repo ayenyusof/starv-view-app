@@ -28,7 +28,7 @@ object UsbImuProbe {
         val devices = manager.deviceList.values.sortedBy { it.deviceId }
         val targets = mutableListOf<UsbProbeTarget>()
         val report = buildString {
-            appendLine("StarV USB diagnostics v1.3 experimental")
+            appendLine("StarV USB diagnostics v1.4.1 experimental")
             appendLine("USB devices: ${devices.size}")
             for (d in devices) {
                 appendLine("VID=${hex(d.vendorId)} PID=${hex(d.productId)} class=${d.deviceClass} StarV=${matches(d)} permission=${manager.hasPermission(d)}")
@@ -302,6 +302,62 @@ object UsbImuProbe {
         var tx: UsbRequest? = null
         var start = 0L
         var captureElapsed = 0L
+        // The control and sensor requests remain valid until the session is closed.
+        val pending = mutableSetOf<Reader>()
+        val writes = mutableListOf<Pair<UsbRequest, ByteBuffer>>()
+        val startReplies = mutableSetOf<Int>()
+        val endReplies = mutableSetOf<Int>()
+        fun queueReader(reader: Reader) {
+            if (reader !in pending) {
+                reader.buffer.clear()
+                if (reader.request.queue(reader.buffer)) pending.add(reader)
+            }
+        }
+        fun readCompleted(done: UsbRequest, stopping: Boolean): Boolean {
+            val reader = pending.firstOrNull { it.request === done } ?: return false
+            pending.remove(reader)
+            val n = reader.buffer.position()
+            if (reader.ep == 0x83 && n >= 10) {
+                val data = reader.buffer
+                val command = data.get(7).toInt() and 255
+                if (data.get(0) == 0x42.toByte() && data.get(4) == 0x29.toByte() &&
+                    data.get(5) == 1.toByte() && data.get(6) == 3.toByte() &&
+                    data.get(8) == 0.toByte() && data.get(9) == 0xff.toByte()) {
+                    if (stopping && command in startReplies) endReplies.add(command)
+                    else startReplies.add(command)
+                }
+            }
+            queueReader(reader)
+            return true
+        }
+        fun finishCommand(imu: Boolean): Boolean {
+            val name = if (imu) "IMU disable" else "HID stream disable"
+            val command = if (imu) 1 else 7
+            try {
+                val request = UsbRequest()
+                val buffer = ByteBuffer.allocateDirect(64)
+                writes.add(request to buffer)
+                if (!request.initialize(conn, out)) return false
+                buffer.put(streamFrame(false, imu)); buffer.flip()
+                readers.forEach { queueReader(it) }
+                if (!request.queue(buffer)) return false
+                var sent = false
+                val deadline = SystemClock.elapsedRealtime() + 1800L
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    val done = conn.requestWait((deadline-SystemClock.elapsedRealtime()).coerceAtLeast(1)) ?: break
+                    if (done === request) sent = buffer.position() == 64
+                    else readCompleted(done, true)
+                    if (sent && command in endReplies) {
+                        report.appendLine("$name: transfer and ACK confirmed")
+                        return true
+                    }
+                }
+                report.appendLine("$name: confirmation missing, transfer=$sent")
+            } catch (e: Exception) {
+                report.appendLine("$name: ${e.javaClass.simpleName}: ${e.message}")
+            }
+            return false
+        }
         fun send(frame: ByteArray, name: String): Boolean {
             report.appendLine("$name TX: ${bytes(frame)}")
             val req = UsbRequest()
@@ -345,17 +401,22 @@ object UsbImuProbe {
             val streamOk = imuOk && send(streamFrame(true, false), "HID stream enable")
             if (streamOk) {
                 start = SystemClock.elapsedRealtime()
-                val pending = readers.filter { it.request.queue(it.buffer) }.toMutableList()
+                readers.forEach { queueReader(it) }
                 while (pending.isNotEmpty() && SystemClock.elapsedRealtime() - start < window) {
                     currentCoroutineContext().ensureActive()
                     val done = try {
                         conn.requestWait((window - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(1))
                     } catch (_: TimeoutException) { break }
                     val reader = pending.firstOrNull { it.request === done } ?: break
+                    pending.remove(reader)
                     val n = reader.buffer.position()
                     if (n > 0) {
                         reader.buffer.flip()
                         val data = ByteArray(n); reader.buffer.get(data)
+                        if (reader.ep == 0x83 && n >= 10 && data[0] == 0x42.toByte() &&
+                            data[4] == 0x29.toByte() && data[5] == 1.toByte() &&
+                            data[6] == 3.toByte() && data[8] == 0.toByte() && data[9] == 0xff.toByte())
+                            startReplies.add(data[7].toInt() and 255)
                         reader.packets++
                         if (reader.last?.contentEquals(data) == false) reader.changed++
                         reader.last = data
@@ -366,19 +427,18 @@ object UsbImuProbe {
                         val elapsed = SystemClock.elapsedRealtime() - start
                         if (reader.ep == 0x85) {
                             val pose = tracker.accept(data)
-                            if (pose != null && elapsed - lastPoseUpdate >= 50) {
+                            if (pose != null && elapsed - lastPoseUpdate >= 16) {
                                 onPose?.invoke(pose)
                                 lastPoseUpdate = elapsed
                             }
                         }
-                        if (reader.samples < 240 && (reader.samples < 12 || elapsed - reader.sampleAt >= 25)) {
+                        if (reader.samples < 24 && (reader.samples < 4 || elapsed - reader.sampleAt >= 1000)) {
                             report.appendLine("EP 0x${hex(reader.ep)} t=${elapsed}ms len=$n ${bytes(data)}")
                             reader.samples++
                             reader.sampleAt = elapsed
                         }
                     }
-                    reader.buffer.clear()
-                    if (!reader.request.queue(reader.buffer)) pending.remove(reader)
+                    queueReader(reader)
                 }
             } else report.appendLine("Enable transfer failed; stopping.")
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -387,22 +447,23 @@ object UsbImuProbe {
             report.appendLine("Capture error: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             if (start != 0L) captureElapsed = SystemClock.elapsedRealtime() - start
-            // A cancelled request can still complete. Close the entire old session before
-            // creating fresh, isolated control connections for each stop command.
-            for (reader in readers) {
-                runCatching { reader.request.cancel() }
-                runCatching { reader.request.close() }
-            }
-            runCatching { tx?.cancel() }; runCatching { tx?.close() }
-            for (intf in claimed.asReversed()) runCatching { conn.releaseInterface(intf) }
-            conn.close()
-            if (attempted) {
-                val a = stopWithAck(manager, device, control, out, input, true, report)
-                val b = stopWithAck(manager, device, control, out, input, false, report)
-                val aOk = a || stopWithAck(manager, device, control, out, input, true, report)
-                val bOk = b || stopWithAck(manager, device, control, out, input, false, report)
-                report.appendLine("STOP ACK: IMU=$aOk HID=$bOk")
-                if (!aOk || !bOk) report.appendLine("Stop not fully verified. Unplug/reconnect glasses.")
+            try {
+                if (attempted) {
+                    val a = finishCommand(true)
+                    val b = finishCommand(false)
+                    report.appendLine("STOP ACK: IMU=$a HID=$b")
+                    if (!a || !b) report.appendLine("Stop not fully verified. Unplug/reconnect glasses.")
+                }
+            } finally {
+                // Do not call requestWait after any queued requests are closed.
+                for (reader in readers) runCatching { reader.request.cancel() }
+                for ((request, _) in writes) runCatching { request.cancel() }
+                runCatching { tx?.cancel() }
+                for (reader in readers) runCatching { reader.request.close() }
+                for ((request, _) in writes) runCatching { request.close() }
+                runCatching { tx?.close() }
+                for (intf in claimed.asReversed()) runCatching { conn.releaseInterface(intf) }
+                conn.close()
             }
         }
         report.appendLine("Capture durationMs=$captureElapsed")
@@ -413,53 +474,6 @@ object UsbImuProbe {
         }
         report.appendLine("Experimental orientation; axes and units require physical validation. No frequency, calibration or firmware writes. Unplug/reconnect after test.")
         return report.toString()
-    }
-
-    private fun stopWithAck(manager: UsbManager, device: UsbDevice, intf: android.hardware.usb.UsbInterface,
-        out: android.hardware.usb.UsbEndpoint, input: android.hardware.usb.UsbEndpoint,
-        imu: Boolean, report: StringBuilder): Boolean {
-        val name = if (imu) "IMU disable" else "HID stream disable"
-        val command = if (imu) 1 else 7
-        val conn = manager.openDevice(device) ?: return false
-        var claimed = false
-        var tx: UsbRequest? = null
-        var rx: UsbRequest? = null
-        try {
-            claimed = conn.claimInterface(intf, false)
-            if (!claimed) { report.appendLine("$name: control busy"); return false }
-            val t = UsbRequest(); tx = t
-            val r = UsbRequest(); rx = r
-            if (!t.initialize(conn, out) || !r.initialize(conn, input)) return false
-            val frame = streamFrame(false, imu)
-            val send = ByteBuffer.allocateDirect(64)
-            send.put(frame); send.flip()
-            if (!t.queue(send) || conn.requestWait(1000) !== t || send.position() != 64) return false
-            report.appendLine("$name TX transferred=64")
-            val deadline = SystemClock.elapsedRealtime() + 1500
-            val buf = ByteBuffer.allocateDirect(64)
-            while (SystemClock.elapsedRealtime() < deadline) {
-                buf.clear()
-                if (!r.queue(buf)) return false
-                if (conn.requestWait((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1)) !== r) return false
-                val n = buf.position()
-                buf.flip()
-                val data = ByteArray(n); buf.get(data)
-                if (n >= 9 && data[0] == 0x42.toByte() && data[4] == 0x29.toByte() &&
-                    data[5] == 1.toByte() && data[6] == 3.toByte() && data[7] == command.toByte()) {
-                    report.appendLine("$name ACK status=${data[8].toInt() and 255}")
-                    return data[8] == 0.toByte()
-                }
-            }
-            return false
-        } catch (e: Exception) {
-            report.appendLine("$name: ${e.javaClass.simpleName}: ${e.message}")
-            return false
-        } finally {
-            runCatching { tx?.cancel() }; runCatching { rx?.cancel() }
-            runCatching { tx?.close() }; runCatching { rx?.close() }
-            if (claimed) runCatching { conn.releaseInterface(intf) }
-            conn.close()
-        }
     }
 
     suspend fun capture(manager: UsbManager, device: UsbDevice, target: UsbProbeTarget): String {

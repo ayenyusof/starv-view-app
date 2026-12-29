@@ -68,10 +68,10 @@ fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace:
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GlassCard(title = "StarV Space v1.4 Preview") {
+        GlassCard(title = "StarV Space v1.4.1 Live Preview") {
             Text(tr("Тест внешнего дисплея и виртуального экрана. Ручное управление, без IMU.",
-                "External display and virtual screen test. Manual pose, no IMU streaming.",
-                "Ujian paparan luaran dan skrin maya. Orientasi manual, tanpa aliran IMU."))
+                "External display and bounded live tracking test.",
+                "Ujian paparan luaran dan penjejakan langsung berhad masa."))
             OutlinedButton(onClick = onOpenSpace) {
                 Text(tr("Открыть StarV Space", "Open StarV Space", "Buka StarV Space"))
             }

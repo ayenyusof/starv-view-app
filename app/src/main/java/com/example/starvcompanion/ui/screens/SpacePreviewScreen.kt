@@ -22,10 +22,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.starvcompanion.settings.tr
+import com.example.starvcompanion.glasses.GlassesServiceHolder
+import com.example.starvcompanion.glasses.ImuPose
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CancellationException
 import kotlin.math.*
 
 private data class SpaceState(val yaw: Float = 0f, val pitch: Float = 0f, val roll: Float = 0f,
-    val distance: Float = 2.5f, val width: Float = 1.5f, val follow: Boolean = false, val grid: Boolean = true)
+    val distance: Float = 2.5f, val width: Float = 1.5f, val follow: Boolean = false, val grid: Boolean = true, val orientation: SpaceQuat? = null, val zUp: Boolean = true)
+
+private data class SpaceQuat(val w: Double,val x: Double,val y: Double,val z: Double) {
+    operator fun times(q: SpaceQuat)=SpaceQuat(w*q.w-x*q.x-y*q.y-z*q.z,
+        w*q.x+x*q.w+y*q.z-z*q.y,w*q.y-x*q.z+y*q.w+z*q.x,w*q.z+x*q.y-y*q.x+z*q.w)
+    fun inverse()=SpaceQuat(w,-x,-y,-z)
+}
+private fun ImuPose.quaternion()=SpaceQuat(qw,qx,qy,qz)
 
 private class SpaceView(context: Context) : View(context) {
     var scene = SpaceState()
@@ -35,6 +48,16 @@ private class SpaceView(context: Context) : View(context) {
     private fun rad(v: Float) = v.toDouble() * PI / 180.0
     private fun project(p: Point): android.graphics.PointF? {
         // Camera looks along +Z. Invert the simulated camera rotation.
+        val orientation = scene.orientation
+        if (orientation != null && !scene.follow) {
+            // Provisional sensor-to-render mapping. Z-up: sensor x=right, y=forward, z=up.
+            val v = if (scene.zUp) SpaceQuat(0.0,p.x,p.z,p.y) else SpaceQuat(0.0,p.x,p.y,p.z)
+            val r = orientation.inverse()*v*orientation
+            val px=r.x; val py=if(scene.zUp) r.z else r.y; val pz=if(scene.zUp) r.y else r.z
+            if(pz<=0.08) return null
+            val focal=width/(2.0*tan(PI/8.0))
+            return android.graphics.PointF((width/2.0+focal*px/pz).toFloat(),(height/2.0-focal*py/pz).toFloat())
+        }
         val a = if (scene.follow) 0.0 else -rad(scene.yaw)
         val b = if (scene.follow) 0.0 else -rad(scene.pitch)
         val c = if (scene.follow) 0.0 else -rad(scene.roll)
@@ -116,23 +139,38 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     var scene by remember { mutableStateOf(SpaceState()) }
     var presentation by remember { mutableStateOf<SpacePresentation?>(null) }
     var status by remember { mutableStateOf("") }
+    val scope=rememberCoroutineScope()
+    var trackingJob by remember { mutableStateOf<Job?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf("") }
+    var needsReconnect by remember { mutableStateOf(false) }
+    val poseFlow=remember { MutableStateFlow<ImuPose?>(null) }
+    val pose by poseFlow.collectAsState()
+    var origin by remember { mutableStateOf<SpaceQuat?>(null) }
+    LaunchedEffect(pose,running) {
+        val p=pose
+        if(running && p?.ready==true) {
+            if(origin==null) origin=p.quaternion()
+            scene=scene.copy(orientation=origin!!.inverse()*p.quaternion())
+        }
+    }
     DisposableEffect(manager) {
         val listener=object:DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId:Int){available=displays()}
-            override fun onDisplayRemoved(displayId:Int){available=displays()}
+            override fun onDisplayRemoved(displayId:Int){available=displays(); if(presentation?.display?.displayId==displayId) trackingJob?.cancel()}
             override fun onDisplayChanged(displayId:Int){available=displays()}
         }
         manager.registerDisplayListener(listener,Handler(Looper.getMainLooper()))
-        onDispose { manager.unregisterDisplayListener(listener);presentation?.dismiss() }
+        onDispose { trackingJob?.cancel(); manager.unregisterDisplayListener(listener);presentation?.dismiss() }
     }
     SideEffect { presentation?.update(scene) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick=onBack){Text(tr("Назад","Back","Kembali"))}
-        Text("StarV Space v1.4 Preview",style=MaterialTheme.typography.headlineSmall)
-        Text(tr("Ручной тест. Движение очков не отслеживается.",
-            "Manual rendering test only. Glasses movement is not tracked.",
-            "Ujian rendering manual sahaja. Pergerakan cermin mata tidak dijejak."))
+        Text("StarV Space v1.4.1 Live Preview",style=MaterialTheme.typography.headlineSmall)
+        Text(tr("Эксперимент: 20 секунд, только тестовый экран.",
+            "Experimental 20-second live test. Test screen only. Use while seated; stop if uncomfortable. Unplug after the test if stop is not verified.",
+            "Ujian langsung eksperimen 20 saat. Skrin ujian sahaja. Duduk semasa ujian; henti jika tidak selesa. Cabut USB jika Stop tidak disahkan."))
         AndroidView(factory={SpaceView(it)},update={it.scene=scene},
             modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f))
         Text(tr("Внешние дисплеи","External displays","Paparan luaran")+": "+available.size)
@@ -141,12 +179,12 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
             "No independent Presentation display detected. Mirroring alone may still work.",
             "Tiada paparan Presentation bebas dikesan. Mirroring biasa mungkin masih berfungsi."))
         available.forEach { display ->
-            Button(onClick={
+            Button(enabled=!running,onClick={
                 presentation?.dismiss()
                 presentation=null
                 try {
                     val p=SpacePresentation(context,display,scene)
-                    p.setOnDismissListener { if(presentation===p){presentation=null;status="Presentation closed"} }
+                    p.setOnDismissListener { if(presentation===p){trackingJob?.cancel();presentation=null;status="Presentation closed"} }
                     p.show()
                     presentation=p
                     status="Presentation active: display "+display.displayId
@@ -159,12 +197,55 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
         if(presentation!=null)OutlinedButton(onClick={presentation?.dismiss();presentation=null;status="Presentation closed"}){
             Text(tr("Закрыть дисплей","Stop external preview","Henti paparan luaran"))
         }
+        Button(enabled=!running && !needsReconnect && presentation!=null,onClick={
+            running=true
+            report=""
+            origin=null
+            poseFlow.value=null
+            scene=scene.copy(yaw=0f,pitch=0f,roll=0f,orientation=null)
+            trackingJob=scope.launch {
+                try {
+                    report=GlassesServiceHolder.transport?.activeImuDiagnostic(20000L) { poseFlow.value=it }
+                        ?: "USB transport unavailable."
+                    needsReconnect=!report.contains("STOP ACK: IMU=true HID=true")
+                } catch(e: CancellationException) {
+                    needsReconnect=true
+                    report="Test cancelled. Unplug and reconnect glasses before another test."
+                    throw e
+                } catch(e:Exception) {
+                    needsReconnect=true
+                    report="Tracking error: "+e.message
+                } finally {
+                    running=false
+                    scene=scene.copy(orientation=null)
+                }
+            }
+        }) { Text("Start 20-second Live 3DoF") }
+        if(running) {
+            Text(if(pose?.ready==true) "Tracking active — turn slowly" else "Hold glasses still for calibration")
+            OutlinedButton(onClick={trackingJob?.cancel()}) { Text("Stop test") }
+        }
+        if(needsReconnect) Text("Unplug/reconnect USB, then reopen this screen before another test.")
+        if(report.isNotBlank()) {
+            val summary=report.lines().filter { it.startsWith("STOP ACK") || it.startsWith("Decoded") ||
+                it.startsWith("Capture duration") || it.contains("not fully verified") || it.startsWith("Tracking error") ||
+                it.startsWith("Test cancelled") }.joinToString("\n")
+            Text(summary.ifBlank { report.take(500) })
+            OutlinedButton(onClick={
+                val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("StarV live test",report))
+            }) { Text("Copy report") }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected=scene.zUp,onClick={scene=scene.copy(zUp=true)},label={Text("Z up")})
+            FilterChip(selected=!scene.zUp,onClick={scene=scene.copy(zUp=false)},label={Text("Y up")})
+        }
         Text("Yaw: "+scene.yaw.toInt()+"°")
-        Slider(value=scene.yaw,onValueChange={scene=scene.copy(yaw=it)},valueRange=-60f..60f)
+        Slider(enabled=!running,value=scene.yaw,onValueChange={scene=scene.copy(yaw=it)},valueRange=-60f..60f)
         Text("Pitch: "+scene.pitch.toInt()+"°")
-        Slider(value=scene.pitch,onValueChange={scene=scene.copy(pitch=it)},valueRange=-45f..45f)
+        Slider(enabled=!running,value=scene.pitch,onValueChange={scene=scene.copy(pitch=it)},valueRange=-45f..45f)
         Text("Roll: "+scene.roll.toInt()+"°")
-        Slider(value=scene.roll,onValueChange={scene=scene.copy(roll=it)},valueRange=-45f..45f)
+        Slider(enabled=!running,value=scene.roll,onValueChange={scene=scene.copy(roll=it)},valueRange=-45f..45f)
         Text(tr("Расстояние","Screen distance","Jarak skrin")+": "+String.format(java.util.Locale.US,"%.1f m",scene.distance))
         Slider(value=scene.distance,onValueChange={scene=scene.copy(distance=it)},valueRange=1.5f..6f)
         Text(tr("Ширина","Screen width","Lebar skrin")+": "+String.format(java.util.Locale.US,"%.1f m",scene.width))
@@ -175,7 +256,7 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             FilterChip(selected=scene.grid,onClick={scene=scene.copy(grid=!scene.grid)},label={Text("Grid")})
-            OutlinedButton(onClick={scene=scene.copy(yaw=0f,pitch=0f,roll=0f)}){Text("Recenter")}
+            OutlinedButton(onClick={origin=pose?.takeIf{it.ready}?.quaternion();scene=scene.copy(yaw=0f,pitch=0f,roll=0f,orientation=null)}){Text("Recenter")}
         }
     }
 }

@@ -11,6 +11,10 @@ import com.example.starvcompanion.space.ScreenCaptureService
 import com.example.starvcompanion.space.GpuSpaceView
 import com.example.starvcompanion.space.GpuCapture
 import com.example.starvcompanion.space.CaptureProfile
+import com.example.starvcompanion.space.SpaceLayout
+import com.example.starvcompanion.space.SpacePanel
+import com.example.starvcompanion.space.ContentFit
+import com.example.starvcompanion.space.spacePanels
 import android.os.BatteryManager
 import android.content.IntentFilter
 import android.content.Context
@@ -43,7 +47,9 @@ import kotlinx.coroutines.CancellationException
 import kotlin.math.*
 
 data class SpaceState(val yaw: Float = 0f, val pitch: Float = 0f, val roll: Float = 0f,
-    val distance: Float = 2.5f, val width: Float = 1.5f, val follow: Boolean = false, val grid: Boolean = true, val orientation: SpaceQuat? = null, val zUp: Boolean = true)
+    val distance: Float = 2.5f, val width: Float = 1.5f, val follow: Boolean = false, val grid: Boolean = true, val orientation: SpaceQuat? = null, val zUp: Boolean = true,
+    val layout: SpaceLayout = SpaceLayout.SINGLE, val contentFit: ContentFit = ContentFit.FIT,
+    val panelGap: Float = 4f, val sideMirrors: Boolean = true)
 
 data class SpaceQuat(val w: Double,val x: Double,val y: Double,val z: Double) {
     operator fun times(q: SpaceQuat)=SpaceQuat(w*q.w-x*q.x-y*q.y-z*q.z,
@@ -111,19 +117,24 @@ private class SpaceView(context: Context) : View(context) {
                 line(canvas,Point(-6.0,-1.0,i*0.5),Point(6.0,-1.0,i*0.5),0xff263341.toInt())
             }
         }
-        val w=scene.width.toDouble();val h=w*9/16;val z=scene.distance.toDouble()
-        quad(canvas,-w/2,-h/2,w/2,h/2,z,0xff102233.toInt())
-        quad(canvas,-w/2,-h/2,w/2,h/2,z,0xff7bbefc.toInt(),true)
-        quad(canvas,-w/2,h*0.34,w/2,h/2,z,0xff285b8d.toInt())
-        for(i in 1..7) {
-            val y=h/2-i*h/8
-            line(canvas,Point(-w/2,y,z),Point(w/2,y,z),0xff344a5d.toInt())
+        val panels=spacePanels(scene.layout,scene.width.toDouble(),scene.distance.toDouble(),scene.panelGap.toDouble(),scene.sideMirrors)
+        for(panel in panels){
+            fun p(x:Double,y:Double):Point { val v=panel.point(x,y);return Point(v.x,v.y,v.z) }
+            val w=panel.width;val h=panel.height
+            val pts=listOf(p(-w/2,h/2),p(-w/2,-h/2),p(w/2,-h/2),p(w/2,h/2)).map{project(it)}
+            if(pts.any{it==null})continue
+            val corners=pts.filterNotNull()
+            val path=Path().apply{moveTo(corners[0].x,corners[0].y);corners.drop(1).forEach{lineTo(it.x,it.y)};close()}
+            paint.style=Paint.Style.FILL;paint.color=if(panel.showsContent)0xff102233.toInt() else 0xff17202a.toInt()
+            canvas.drawPath(path,paint)
+            paint.style=Paint.Style.STROKE;paint.color=0xff7bbefc.toInt();paint.strokeWidth=2f
+            canvas.drawPath(path,paint)
+            for(k in 1..7){
+                val y=h/2-k*h/8;val x=-w/2+k*w/8
+                line(canvas,p(-w/2,y),p(w/2,y),0xff344a5d.toInt())
+                line(canvas,p(x,-h/2),p(x,h/2),0xff344a5d.toInt())
+            }
         }
-        for(i in 1..7) {
-            val x=-w/2+i*w/8
-            line(canvas,Point(x,-h/2,z),Point(x,h/2,z),0xff344a5d.toInt())
-        }
-        quad(canvas,-w*0.17,-h*0.17,w*0.17,h*0.17,z,0xff5194c9.toInt(),true)
         paint.style=Paint.Style.STROKE;paint.color=0xffdddddd.toInt();paint.strokeWidth=1.5f
         val cx=width/2f;val cy=height/2f;val r=max(4f,width/160f)
         canvas.drawLine(cx-r,cy,cx+r,cy,paint);canvas.drawLine(cx,cy-r,cx,cy+r,paint)
@@ -152,7 +163,10 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     val prefs=remember { context.getSharedPreferences("space_settings",Context.MODE_PRIVATE) }
     var scene by remember { mutableStateOf(SpaceState(distance=prefs.getFloat("distance",2.5f).coerceIn(1.5f,6f),
         width=prefs.getFloat("width",1.5f).coerceIn(.5f,3f),follow=prefs.getBoolean("follow",false),
-        grid=prefs.getBoolean("grid",true),zUp=prefs.getBoolean("zUp",true))) }
+        grid=prefs.getBoolean("grid",true),zUp=prefs.getBoolean("zUp",true),
+        layout=SpaceLayout.entries.getOrElse(prefs.getInt("layout",0)){SpaceLayout.SINGLE},
+        contentFit=ContentFit.entries.getOrElse(prefs.getInt("contentFit",0)){ContentFit.FIT},
+        panelGap=prefs.getFloat("panelGap",4f).coerceIn(1f,12f),sideMirrors=prefs.getBoolean("sideMirrors",true))) }
     var profile by remember { mutableStateOf(CaptureProfile.entries.getOrElse(prefs.getInt("profile",1)){CaptureProfile.BALANCED}) }
     var minutes by remember { mutableStateOf(prefs.getInt("minutes",1).takeIf{it in listOf(1,5,15)} ?: 1) }
     var driftTest by remember { mutableStateOf(false) }
@@ -161,10 +175,12 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     var thermalStatus by remember { mutableStateOf(-1) }
     var peakThermal by remember { mutableStateOf(-1) }
     var sessionElapsed by remember { mutableStateOf(0L) }
-    LaunchedEffect(scene.distance,scene.width,scene.follow,scene.grid,scene.zUp,profile,minutes) {
+    LaunchedEffect(scene.distance,scene.width,scene.follow,scene.grid,scene.zUp,scene.layout,scene.contentFit,scene.panelGap,scene.sideMirrors,profile,minutes) {
         prefs.edit().putFloat("distance",scene.distance).putFloat("width",scene.width)
             .putBoolean("follow",scene.follow).putBoolean("grid",scene.grid).putBoolean("zUp",scene.zUp)
-            .putInt("profile",profile.ordinal).putInt("minutes",minutes).apply()
+            .putInt("profile",profile.ordinal).putInt("minutes",minutes)
+            .putInt("layout",scene.layout.ordinal).putInt("contentFit",scene.contentFit.ordinal)
+            .putFloat("panelGap",scene.panelGap).putBoolean("sideMirrors",scene.sideMirrors).apply()
     }
     var presentation by remember { mutableStateOf<SpacePresentation?>(null) }
     var status by remember { mutableStateOf("") }
@@ -246,7 +262,7 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick=onBack){Text(tr("Назад","Back","Kembali"))}
-        Text("StarV Space v1.5.2 — Reliability",style=MaterialTheme.typography.headlineSmall)
+        Text("StarV Space v1.6 — Workspace Preview",style=MaterialTheme.typography.headlineSmall)
         Text(tr("Эксперимент: захват экрана с разрешения Android, до 60 секунд отслеживания.",
             "Experimental local GPU screen sharing: start with 1 minute; longer tests only after success. Use seated. Stop if uncomfortable. Protected content may be black.",
             "Perkongsian skrin GPU eksperimen: mula dengan 1 minit sebelum ujian lebih lama. Uji sambil duduk. Henti jika tidak selesa. Kandungan dilindungi mungkin hitam."))
@@ -275,6 +291,24 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
         if(status.isNotEmpty())Text(status)
         if(presentation!=null)OutlinedButton(onClick={stopSignal.set(true);stopCapture();presentation?.dismiss();presentation=null;status="Presentation closed"}){
             Text(tr("Закрыть дисплей","Stop external preview","Henti paparan luaran"))
+        }
+        Text("Workspace layout",style=MaterialTheme.typography.titleMedium)
+        SpaceLayout.entries.forEach { layout ->
+            FilterChip(selected=scene.layout==layout,onClick={scene=scene.copy(layout=layout)},label={Text(layout.label)})
+        }
+        Text(when(scene.layout){
+            SpaceLayout.SINGLE -> "One anchored screen."
+            SpaceLayout.TRIPLE -> "Three spatial panels. Side panels mirror the same Android source or show a test grid; not independent apps."
+            SpaceLayout.ULTRAWIDE -> "32:9 virtual panel. Fit preserves the source aspect ratio; Fill crops the source. No extra Android desktop area."
+        })
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FilterChip(selected=scene.contentFit==ContentFit.FIT,onClick={scene=scene.copy(contentFit=ContentFit.FIT)},label={Text("Fit")})
+            FilterChip(selected=scene.contentFit==ContentFit.FILL,onClick={scene=scene.copy(contentFit=ContentFit.FILL)},label={Text("Fill (crop)")})
+        }
+        if(scene.layout==SpaceLayout.TRIPLE){
+            Text("Panel gap: "+scene.panelGap.toInt()+"°")
+            Slider(value=scene.panelGap,onValueChange={scene=scene.copy(panelGap=it)},valueRange=1f..12f)
+            FilterChip(selected=scene.sideMirrors,onClick={scene=scene.copy(sideMirrors=!scene.sideMirrors)},label={Text("Mirror side panels")})
         }
         Text("Performance profile")
         CaptureProfile.entries.forEach { p ->
@@ -328,7 +362,8 @@ fun SpacePreviewScreen(onBack: () -> Unit) {
                     report=GlassesServiceHolder.transport?.activeImuDiagnostic(minutes*60000L, shouldStop={signal.get()}) { poseFlow.value=it }
                         ?: "USB transport unavailable."
                     needsReconnect=!report.contains("STOP ACK: IMU=true HID=true")
-                    report+="\nProfile: "+profile.label+"; stationary test requested="+driftTest+
+                    report+="\nWorkspace: "+scene.layout.label+"; fit="+scene.contentFit+"; panel gap="+scene.panelGap+"; side mirrors="+scene.sideMirrors+
+                        "\nProfile: "+profile.label+"; stationary test requested="+driftTest+
                         "\nGPU session statistics: "+GpuCapture.stats.value+"; peak battery temperature="+peakBatteryTemp+"; peak Android thermal status="+peakThermal
                 } catch(e: CancellationException) {
                     needsReconnect=true

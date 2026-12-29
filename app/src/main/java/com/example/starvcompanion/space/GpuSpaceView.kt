@@ -82,8 +82,41 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
         private var totalCoalesced=0L
         private var sessionStart=0L
         private val vertices=ByteBuffer.allocateDirect(4*4*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        private val uvs=ByteBuffer.allocateDirect(8*4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
-            put(floatArrayOf(0f,1f,0f,0f,1f,1f,1f,0f));position(0)
+        private val uvs=ByteBuffer.allocateDirect(8*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        private fun panelClip(panel:SpacePanel,x:Double,y:Double):FloatArray {
+            val p=panel.point(x,y)
+            return clip(p.x,p.y,p.z)
+        }
+        private fun panelQuad(panel:SpacePanel,w:Double,h:Double):FloatBuffer =
+            load(panelClip(panel,-w/2,h/2),panelClip(panel,-w/2,-h/2),
+                panelClip(panel,w/2,h/2),panelClip(panel,w/2,-h/2))
+        private fun drawPanel(panel:SpacePanel,ratio:Double,fit:ContentFit,showVideo:Boolean) {
+            val w=panel.width;val h=panel.height
+            color(panelQuad(panel,w,h),4,G.GL_TRIANGLE_STRIP,.063f,.13f,.20f)
+            if(showVideo && panel.showsContent){
+                val image=panelImage(panel,ratio,fit)
+                val buf=panelQuad(panel,image.width,image.height)
+                G.glUseProgram(videoProgram)
+                val pos=G.glGetAttribLocation(videoProgram,"aPos");val uv=G.glGetAttribLocation(videoProgram,"aUv")
+                G.glEnableVertexAttribArray(pos);G.glVertexAttribPointer(pos,4,G.GL_FLOAT,false,0,buf)
+                uvs.clear()
+                uvs.put(floatArrayOf(image.u0,image.v1,image.u0,image.v0,image.u1,image.v1,image.u1,image.v0))
+                uvs.flip()
+                G.glEnableVertexAttribArray(uv);G.glVertexAttribPointer(uv,2,G.GL_FLOAT,false,0,uvs)
+                G.glUniformMatrix4fv(G.glGetUniformLocation(videoProgram,"uTransform"),1,false,transform,0)
+                G.glActiveTexture(G.GL_TEXTURE0);G.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture)
+                G.glUniform1i(G.glGetUniformLocation(videoProgram,"uTex"),0)
+                G.glDrawArrays(G.GL_TRIANGLE_STRIP,0,4)
+                G.glDisableVertexAttribArray(pos);G.glDisableVertexAttribArray(uv)
+            } else {
+                for(i in 1..7){
+                    val y=h/2-i*h/8;val x=-w/2+i*w/8
+                    color(load(panelClip(panel,-w/2,y),panelClip(panel,w/2,y)),2,G.GL_LINES,.3f,.5f,.65f)
+                    color(load(panelClip(panel,x,-h/2),panelClip(panel,x,h/2)),2,G.GL_LINES,.3f,.5f,.65f)
+                }
+            }
+            color(load(panelClip(panel,-w/2,h/2),panelClip(panel,-w/2,-h/2),
+                panelClip(panel,w/2,-h/2),panelClip(panel,w/2,h/2)),4,G.GL_LINE_LOOP,.48f,.74f,.98f)
         }
         override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?) {
             if(disposed)return
@@ -195,29 +228,9 @@ class GpuSpaceView(context:Context): GLSurfaceView(context) {
                 for(i in -12..12) color(load(clip(i*.5,-1.0,.2),clip(i*.5,-1.0,8.0)),2,G.GL_LINES,.15f,.20f,.25f)
                 for(i in 1..16) color(load(clip(-6.0,-1.0,i*.5),clip(6.0,-1.0,i*.5)),2,G.GL_LINES,.15f,.20f,.25f)
             }
-            val w=s.width.toDouble();val h=w*9/16;val z=s.distance.toDouble()
-            val ratio=t.size.first.toDouble()/t.size.second
-            val fw=min(w,h*ratio);val fh=fw/ratio
-            val full=load(clip(-w/2,h/2,z),clip(-w/2,-h/2,z),clip(w/2,h/2,z),clip(w/2,-h/2,z))
-            color(full,4,G.GL_TRIANGLE_STRIP,.063f,.13f,.20f)
-            if(imageReady && active){
-                val buf=load(clip(-fw/2,fh/2,z),clip(-fw/2,-fh/2,z),clip(fw/2,fh/2,z),clip(fw/2,-fh/2,z))
-                G.glUseProgram(videoProgram)
-                val pos=G.glGetAttribLocation(videoProgram,"aPos");val uv=G.glGetAttribLocation(videoProgram,"aUv")
-                G.glEnableVertexAttribArray(pos);G.glVertexAttribPointer(pos,4,G.GL_FLOAT,false,0,buf)
-                uvs.position(0);G.glEnableVertexAttribArray(uv);G.glVertexAttribPointer(uv,2,G.GL_FLOAT,false,0,uvs)
-                G.glUniformMatrix4fv(G.glGetUniformLocation(videoProgram,"uTransform"),1,false,transform,0)
-                G.glActiveTexture(G.GL_TEXTURE0);G.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture)
-                G.glUniform1i(G.glGetUniformLocation(videoProgram,"uTex"),0)
-                G.glDrawArrays(G.GL_TRIANGLE_STRIP,0,4)
-                G.glDisableVertexAttribArray(pos);G.glDisableVertexAttribArray(uv)
-            } else {
-                for(i in 1..7){
-                    val y=h/2-i*h/8;val x=-w/2+i*w/8
-                    color(load(clip(-w/2,y,z),clip(w/2,y,z)),2,G.GL_LINES,.3f,.5f,.65f)
-                    color(load(clip(x,-h/2,z),clip(x,h/2,z)),2,G.GL_LINES,.3f,.5f,.65f)
-                }
-            }
+            val ratio=t.size.first.toDouble()/t.size.second.coerceAtLeast(1)
+            spacePanels(s.layout,s.width.toDouble(),s.distance.toDouble(),s.panelGap.toDouble(),s.sideMirrors)
+                .forEach { drawPanel(it,ratio,s.contentFit,imageReady && active) }
             if(active){renderedFrames++;totalRender++}
             if(active && now-statTime>=1000){
                 val dt=(now-statTime)/1000.0

@@ -45,7 +45,7 @@ fun ImuExplorerScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack, enabled = !running) { Text(tr("Назад", "Back", "Kembali")) }
-        Text("IMU Explorer v1.2", style = MaterialTheme.typography.headlineSmall)
+        Text("IMU Explorer v1.2.1", style = MaterialTheme.typography.headlineSmall)
         GlassCard(title = tr("Эксперимент", "Experimental diagnostics", "Diagnostik eksperimen")) {
             Text(tr("Это необработанные USB-пакеты, не углы головы. На время теста HID отключается. Не запускайте другие приложения очков.",
                 "Raw USB packets, not head angles. Capture pauses normal HID controls. Close other glasses apps before testing.",
@@ -57,6 +57,27 @@ fun ImuExplorerScreen(onBack: () -> Unit) {
                 Text(tr("Обновить USB", "Rescan USB", "Imbas semula USB"))
             }
             SelectionContainer { Text(inventory.report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+        }
+        GlassCard(title = tr("Дескрипторы HID", "HID Report Descriptors", "Deskriptor laporan HID")) {
+            Text(tr("Чтение форматов отчетов всех интерфейсов HID без настройки IMU.",
+                "Read report formats for all HID interfaces without changing IMU settings.",
+                "Baca format laporan semua interface HID tanpa mengubah tetapan IMU."))
+            Button(enabled = !running, onClick = {
+                running = true
+                capture = ""
+                scope.launch {
+                    try {
+                        capture = GlassesServiceHolder.transport?.describeDiagnostic() ?: "USB transport unavailable."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        capture = "Descriptor error: ${e.message}"
+                    } finally {
+                        running = false
+                        inventory = UsbImuProbe.inventory(context)
+                    }
+                }
+            }) { Text(tr("Читать дескрипторы HID", "Read HID Descriptors", "Baca Deskriptor HID")) }
         }
         GlassCard(title = tr("Захват пакетов", "Read-only packet capture", "Rakaman paket baca sahaja")) {
             if (inventory.targets.isEmpty()) Text(tr("Нет доступных входных USB-эндпоинтов.", "No eligible USB input endpoints detected.", "Tiada endpoint input USB yang sesuai dikesan."))

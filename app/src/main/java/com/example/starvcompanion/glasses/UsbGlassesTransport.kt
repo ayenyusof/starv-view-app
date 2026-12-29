@@ -223,6 +223,27 @@ class UsbGlassesTransport(
         log("HID-канал открыт · fd=$fd · ${info.sn}")
     }
 
+    // Read all HID report descriptors in an exclusive session, then restore normal HID.
+    suspend fun describeDiagnostic(): String {
+        if (diagnosticActive) return "A capture is already running."
+        if (permissionResult != null) return "Finish the USB permission request first."
+        val device = findDevice() ?: return "StarV View not found."
+        if (!usbManager.hasPermission(device)) return "Connect glasses in the Glasses tab first."
+        val restore = _state.value.connected
+        diagnosticActive = true
+        try {
+            disconnect()
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                UsbImuProbe.readDescriptors(usbManager, device)
+            }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                diagnosticActive = false
+                if (restore && findDevice()?.deviceId == device.deviceId && usbManager.hasPermission(device)) connect(device)
+            }
+        }
+    }
+
     // Run from Main; the capture itself performs bounded blocking USB I/O on Dispatchers.IO.
     suspend fun captureDiagnostic(target: UsbProbeTarget): String {
         if (diagnosticActive) return "A capture is already running."

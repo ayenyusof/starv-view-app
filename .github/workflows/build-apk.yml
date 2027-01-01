@@ -37,6 +37,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: StarV-Stereo-v1.7.0-experimental
+          name: StarV-VR-v1.7.1-experimental
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

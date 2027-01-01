@@ -49,6 +49,7 @@ import com.example.starvcompanion.settings.AppSettings
 import com.example.starvcompanion.ui.screens.ArSpaceScreen
 import com.example.starvcompanion.ui.screens.SpacePreviewScreen
 import com.example.starvcompanion.ui.screens.StereoExplorerScreen
+import com.example.starvcompanion.ui.screens.VrTrackingScreen
 import com.example.starvcompanion.ui.screens.DeviceInfoScreen
 import com.example.starvcompanion.ui.screens.HomeScreen
 import com.example.starvcompanion.ui.screens.ImuExplorerScreen
@@ -129,13 +130,14 @@ private fun StarVApp() {
                     ArSpaceScreen(vm, onOpenImu = { navController.navigate("imu") },
                         onOpenSpace = { navController.navigate("spacepreview") },
                         onOpenDisplayExplorer = { context.startActivity(Intent(context,VirtualDisplayExplorerActivity::class.java)) },
-                        displayExplorerEnabled = !sharing, onOpenStereo = { navController.navigate("stereo") })
+                        displayExplorerEnabled = !sharing, onOpenStereo = { navController.navigate("stereo") }, onOpenVr = { navController.navigate("vrtracking") })
                 }
             }
             composable("spacepreview") {
                 SpaceControlSurface { SpacePreviewScreen(onBack = { navController.popBackStack() }) }
             }
             composable("stereo") { SpaceControlSurface { StereoExplorerScreen(onBack={navController.popBackStack()}) } }
+            composable("vrtracking") { SpaceControlSurface { VrTrackingScreen(onBack={navController.popBackStack()}) } }
             composable("imu") { ImuExplorerScreen(onBack = { navController.popBackStack() }) }
             composable("touchpad") { TouchpadScreen(vm) }
             composable("settings") { SettingsScreen() }

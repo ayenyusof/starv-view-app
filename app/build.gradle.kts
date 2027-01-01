@@ -12,8 +12,8 @@ android {
         applicationId = "com.xraydeath.starvviewcontrol.multilingual.stereo"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.7.0-experimental"
+        versionCode = 19
+        versionName = "1.7.1-experimental"
     }
 
     buildTypes {

@@ -58,7 +58,7 @@ import com.example.starvcompanion.ui.components.StatusBadge
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace: () -> Unit = {},
-    onOpenDisplayExplorer: () -> Unit = {}, displayExplorerEnabled: Boolean = true) {
+    onOpenDisplayExplorer: () -> Unit = {}, displayExplorerEnabled: Boolean = true, onOpenStereo: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     // AR Space/DoF работают только с системным XR-рантаймом Meizu/Flyme
     val xrUsable = vm.xrRuntimeAvailable
@@ -70,7 +70,8 @@ fun ArSpaceScreen(vm: GlassesViewModel, onOpenImu: () -> Unit = {}, onOpenSpace:
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("StarV Space v1.6.2",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        Text("StarV Space v1.7.0",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        Button(onClick=onOpenStereo,enabled=displayExplorerEnabled,modifier=Modifier.fillMaxWidth()){ Text("Stereoscopic 3D Explorer") }
         Button(onClick=onOpenDisplayExplorer,enabled=displayExplorerEnabled,modifier=Modifier.fillMaxWidth()){
             Text("Virtual Display Explorer")
         }

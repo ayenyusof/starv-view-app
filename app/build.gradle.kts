@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.xraydeath.starvviewcontrol.multilingual.space"
+        applicationId = "com.xraydeath.starvviewcontrol.multilingual.stereo"
         minSdk = 29
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.6.2-experimental"
+        versionCode = 18
+        versionName = "1.7.0-experimental"
     }
 
     buildTypes {
